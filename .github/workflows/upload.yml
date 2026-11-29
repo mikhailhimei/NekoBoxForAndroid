@@ -1,0 +1,12 @@
+name: Upload Android 1.4.4 release assets
+on: push
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: gh release upload v1.4.4-check-user.12 --repo "$GITHUB_REPOSITORY" apk/*.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
