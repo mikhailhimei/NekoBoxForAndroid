@@ -24,6 +24,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 
 private const val CHECK_USER_URL = "http://lamaamaama.hopto.org:8000/check-user/vless"
+private val realityName = Regex("""^VLESS-Reality-([a-zA-Z0-9]+)$""")
 private val userIdSuffix = Regex("""(?:^|-)([PT][0-9]+)$""")
 private val checkUserClient = OkHttpClient.Builder()
     .proxy(Proxy.NO_PROXY)
@@ -35,14 +36,30 @@ private val checkUserClient = OkHttpClient.Builder()
 internal fun ProxyEntity.checkUserId(): String? {
     val bean = requireBean() as? VMessBean ?: return null
     if (!bean.isVLESS || bean.realityPubKey.isNullOrBlank()) return null
-    return userIdSuffix.find(bean.name.orEmpty().trim())?.groupValues?.get(1)
+    return realityUserId(bean.name)
+}
+
+private fun realityUserId(name: String?): String? {
+    val trimmed = name.orEmpty().trim()
+    return realityName.matchEntire(trimmed)?.groupValues?.get(1)
+        ?: userIdSuffix.find(trimmed)?.groupValues?.get(1)
 }
 
 internal suspend fun refreshRealityProfile(profile: ProxyEntity, network: Network? = null): Boolean {
+    val refreshed = fetchRealityProfile(profile, network) ?: return false
+    saveRealityProfile(profile, refreshed)
+    return true
+}
+
+internal suspend fun fetchRealityProfile(
+    profile: ProxyEntity,
+    network: Network?,
+    compareIp: Boolean = true,
+): VMessBean? {
     val userId = profile.checkUserId()
     if (userId == null) {
-        Logs.i("check-user: skipped; selected profile must be VLESS Reality with a -P<number> or -T<number> name suffix")
-        return false
+        Logs.i("check-user: skipped; selected profile must be VLESS Reality with a supported user ID suffix")
+        return null
     }
     val bean = profile.requireBean() as VMessBean
     val requestBody = JSONObject()
@@ -76,8 +93,7 @@ internal suspend fun refreshRealityProfile(profile: ProxyEntity, network: Networ
                     throw IOException("invalid JSON response", e)
                 }
                 val serverIp = (payload.opt("ip") as? String)?.trim()?.parseNumericAddress()
-                    ?: throw IOException("invalid or missing ip field")
-                if (serverIp == bean.serverAddress.parseNumericAddress()) {
+                if (compareIp && serverIp != null && serverIp == bean.serverAddress.parseNumericAddress()) {
                     return@withContext null
                 }
 
@@ -99,7 +115,12 @@ internal suspend fun refreshRealityProfile(profile: ProxyEntity, network: Networ
                 ) {
                     throw IOException("invalid VLESS Reality link")
                 }
-                val returnedId = userIdSuffix.find(parsed.name.orEmpty().trim())?.groupValues?.get(1)
+                if (compareIp) {
+                    val candidateIp = serverIp ?: parsed.serverAddress.parseNumericAddress()
+                        ?: throw IOException("invalid or missing IP address")
+                    if (candidateIp == bean.serverAddress.parseNumericAddress()) return@withContext null
+                }
+                val returnedId = realityUserId(parsed.name)
                 if (returnedId != null && returnedId != userId) {
                     throw IOException("VLESS link belongs to another user")
                 }
@@ -117,8 +138,12 @@ internal suspend fun refreshRealityProfile(profile: ProxyEntity, network: Networ
         }
     } catch (e: IOException) {
         throw IOException("check-user: ${e.readableMessage}", e)
-    } ?: return false
-    if (refreshed == bean) return false
+    }
+    return refreshed?.takeUnless { it == bean }
+}
+
+internal suspend fun saveRealityProfile(profile: ProxyEntity, refreshed: VMessBean) {
+    val bean = profile.requireBean()
     withContext(Dispatchers.IO) {
         SagerDatabase.instance.runInTransaction(Callable {
             val current = SagerDatabase.proxyDao.getById(profile.id)
@@ -131,5 +156,4 @@ internal suspend fun refreshRealityProfile(profile: ProxyEntity, network: Networ
     }
     profile.putBean(refreshed)
     Logs.i("check-user: VLESS profile updated")
-    return true
 }
