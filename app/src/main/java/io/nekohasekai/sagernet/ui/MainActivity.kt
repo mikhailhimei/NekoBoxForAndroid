@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.ui
 
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.annotation.SuppressLint
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -13,6 +12,7 @@ import android.view.KeyEvent
 import android.view.MenuItem
 import androidx.activity.addCallback
 import androidx.annotation.IdRes
+import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -51,6 +51,7 @@ import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.parseProxies
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import moe.matsuri.nb4a.utils.Util
 
@@ -61,6 +62,8 @@ class MainActivity : ThemedActivity(),
 
     lateinit var binding: LayoutMainBinding
     lateinit var navigation: NavigationView
+    private var updateCheckJob: Job? = null
+    private var updateDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,24 +131,20 @@ class MainActivity : ThemedActivity(),
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
         }
-
-        checkForAppUpdate()
     }
 
     private fun checkForAppUpdate() {
-        val preferences = getPreferences(Context.MODE_PRIVATE)
-        lifecycleScope.launch {
-            val lastOffered = preferences.getString("last_offered_update_tag", null)
-            val update = findAppUpdate(BuildConfig.CHECK_USER_VERSION, lastOffered, Build.SUPPORTED_ABIS)
+        if (updateDialog?.isShowing == true) return
+        updateCheckJob = lifecycleScope.launch {
+            val update = findAppUpdate(BuildConfig.CHECK_USER_VERSION, Build.SUPPORTED_ABIS)
                 ?: return@launch
             lifecycle.withResumed {
-                MaterialAlertDialogBuilder(this@MainActivity)
+                updateDialog = MaterialAlertDialogBuilder(this@MainActivity)
                     .setTitle(R.string.app_update_available)
                     .setMessage(getString(R.string.app_update_version_message, update.tag))
                     .setPositiveButton(R.string.download) { _, _ -> launchCustomTab(update.downloadUrl) }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
-                preferences.edit().putString("last_offered_update_tag", update.tag).apply()
             }
         }
     }
@@ -465,12 +464,23 @@ class MainActivity : ThemedActivity(),
         super.onStart()
     }
 
+    override fun onResume() {
+        super.onResume()
+        checkForAppUpdate()
+    }
+
+    override fun onPause() {
+        updateCheckJob?.cancel()
+        super.onPause()
+    }
+
     override fun onStop() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
         super.onStop()
     }
 
     override fun onDestroy() {
+        updateDialog?.dismiss()
         super.onDestroy()
         GroupManager.userInterface = null
         DataStore.configurationStore.unregisterChangeListener(this)

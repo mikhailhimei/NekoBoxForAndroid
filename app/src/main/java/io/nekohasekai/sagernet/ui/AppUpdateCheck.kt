@@ -10,7 +10,8 @@ import org.json.JSONException
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-private const val RELEASE_DOWNLOAD_BASE = "https://github.com/mikhailhimei/NekoBoxForAndroid/releases/download"
+internal const val APP_RELEASES_URL = "https://github.com/mikhailhimei/NekoBoxForAndroid/releases"
+private const val RELEASE_DOWNLOAD_BASE = "$APP_RELEASES_URL/download"
 private const val RELEASES_URL =
     "https://api.github.com/repos/mikhailhimei/NekoBoxForAndroid/releases?per_page=20"
 private const val MAX_RELEASES_BYTES = 512L * 1024
@@ -40,11 +41,9 @@ internal data class AppUpdate(val tag: String, val downloadUrl: String)
 
 internal suspend fun findAppUpdate(
     installedVersion: String,
-    lastOffered: String?,
     supportedAbis: Array<String>,
 ): AppUpdate? {
     val installed = parseRelease(installedVersion) ?: return null
-    val lastOfferedRelease = lastOffered?.let(::parseRelease)
     return withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
@@ -57,7 +56,7 @@ internal suspend fun findAppUpdate(
                 if (bytes.size > MAX_RELEASES_BYTES) throw IOException("response is too large")
 
                 val releases = JSONArray(bytes.toString(Charsets.UTF_8))
-                var latest = maxOf(installed, lastOfferedRelease ?: installed)
+                var latest = installed
                 var update: AppUpdate? = null
                 for (index in 0 until releases.length()) {
                     val release = releases.optJSONObject(index) ?: continue
