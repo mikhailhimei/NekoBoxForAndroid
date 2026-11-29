@@ -11,6 +11,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 internal const val APP_RELEASES_URL = "https://github.com/mikhailhimei/NekoBoxForAndroid/releases"
+private const val APP_UPDATE_DOWNLOAD_URL = "http://lamaamaama.hopto.org:8000/NekoBox.apk"
 private const val RELEASE_DOWNLOAD_BASE = "$APP_RELEASES_URL/download"
 private const val RELEASES_URL =
     "https://api.github.com/repos/mikhailhimei/NekoBoxForAndroid/releases?per_page=20"
@@ -64,9 +65,9 @@ internal suspend fun findAppUpdate(
                     val candidate = parseRelease(release.optString("tag_name")) ?: continue
                     if (candidate <= latest) continue
                     val assets = release.optJSONArray("assets") ?: continue
-                    val downloadUrl = findApkDownload(assets, candidate.tag, supportedAbis) ?: continue
+                    if (findApkDownload(assets, candidate.tag, supportedAbis) == null) continue
                     latest = candidate
-                    update = AppUpdate(candidate.tag, downloadUrl)
+                    update = AppUpdate(candidate.tag, APP_UPDATE_DOWNLOAD_URL)
                 }
                 update
             }
