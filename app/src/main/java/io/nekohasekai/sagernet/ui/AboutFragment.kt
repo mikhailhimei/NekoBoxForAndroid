@@ -82,9 +82,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                                 .text(R.string.app_version)
                                 .subText(SagerNet.appVersionNameForDisplay)
                                 .setOnClickAction {
-                                    requireContext().launchCustomTab(
-                                        "https://github.com/MatsuriDayo/NekoBoxForAndroid/releases"
-                                    )
+                                    requireContext().launchCustomTab(APP_UPDATE_DOWNLOAD_URL)
                                 }
                                 .build())
                         .addItem(

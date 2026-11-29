@@ -13,6 +13,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.aidl.ISagerNetServiceCallback
 import io.nekohasekai.sagernet.bg.proto.ProxyInstance
+import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.*
@@ -41,7 +42,7 @@ class BaseService {
 
     interface ExpectedException
 
-    class Data internal constructor(private val service: Interface) {
+    class Data internal constructor(internal val service: Interface) {
         var state = State.Stopped
         var proxy: ProxyInstance? = null
         var notification: ServiceNotification? = null
@@ -80,6 +81,7 @@ class BaseService {
 
         val binder = Binder(this)
         var connectingJob: Job? = null
+        var recoveryUsed = false
 
         fun changeState(s: State, msg: String? = null) {
             if (state == s && msg == null) return
@@ -140,14 +142,19 @@ class BaseService {
         }
 
         override fun urlTest(): Int {
-            if (data?.proxy?.box == null) {
-                error("core not started")
-            }
+            val current = data ?: error("core not started")
+            val proxy = current.proxy ?: error("core not started")
+            if (current.state != State.Connected) error("core not started")
             try {
-                return Libcore.urlTest(
-                    data!!.proxy!!.box, DataStore.connectionTestURL, 3000
-                )
+                return Libcore.urlTest(proxy.box, DataStore.connectionTestURL, 3000)
             } catch (e: Exception) {
+                launch {
+                    if (current.state == State.Connected && current.proxy === proxy &&
+                        proxy.profile.checkUserId() != null
+                    ) {
+                        current.service.onConnectionFailure(e)
+                    }
+                }
                 error(Protocols.genFriendlyMsg(e.readableMessage))
             }
         }
@@ -201,8 +208,10 @@ class BaseService {
         }
 
         fun canReloadSelector(): Boolean {
+            if (data.state != State.Connected) return false
             if ((data.proxy?.config?.selectorGroupId ?: -1L) < 0) return false
             val ent = SagerDatabase.proxyDao.getById(DataStore.selectedProxy) ?: return false
+            if (ent.checkUserId() != null) return false
             val tmpBox = ProxyInstance(ent)
             tmpBox.buildConfigTmp()
             if (tmpBox.lastSelectorGroupId == data.proxy?.lastSelectorGroupId) {
@@ -309,6 +318,97 @@ class BaseService {
             }
         }
 
+        private fun recoveryPreferences() =
+            (this as Context).getSharedPreferences("reality_recovery", Context.MODE_PRIVATE)
+
+        private fun isTimeout(error: Exception): Boolean {
+            val message = error.readableMessage.lowercase()
+            return message.contains("timeout") || message.contains("timed out") ||
+                message.contains("deadline exceeded") || message.contains("time out")
+        }
+
+        private suspend fun connectProfile(profile: ProxyEntity) {
+            val proxy = ProxyInstance(profile, this)
+            data.proxy = proxy
+            Executable.killAll()
+            preInit()
+            proxy.init()
+            DataStore.currentProfile = profile.id
+            val canRecover = profile.checkUserId() != null
+            var processFailure: Exception? = null
+            proxy.processes = GuardedProcessPool {
+                Logs.w(it)
+                if (data.proxy === proxy) {
+                    when {
+                        !canRecover -> stopRunner(false, it.readableMessage)
+                        data.state == State.Connected -> onConnectionFailure(it)
+                        else -> processFailure = it
+                    }
+                }
+            }
+            startProcesses()
+            if (canRecover) {
+                try {
+                    withContext(Dispatchers.IO) {
+                        Libcore.urlTest(proxy.box, DataStore.connectionTestURL, 3000)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw processFailure ?: e
+                }
+                processFailure?.let { throw it }
+            }
+        }
+
+        private suspend fun recoverProfile(profile: ProxyEntity, compareIp: Boolean) {
+            data.recoveryUsed = true
+            val pending = profile.id.toString()
+            val preferences = recoveryPreferences()
+            preferences.edit().putBoolean(pending, compareIp).commit()
+
+            val upstream = SagerNet.underlyingNetwork
+            if (data.proxy != null) {
+                killProcesses()
+                data.proxy = null
+                DefaultNetworkListener.stop(this)
+            }
+            val refreshed = try {
+                fetchRealityProfile(profile, upstream, compareIp)
+            } catch (e: java.io.IOException) {
+                Logs.w(e.readableMessage)
+                return
+            }
+            preferences.edit().remove(pending).commit()
+            if (refreshed != null) {
+                connectProfile(profile.copy().putBean(refreshed))
+                saveRealityProfile(profile, refreshed)
+            }
+        }
+
+        fun onConnectionFailure(error: Exception) {
+            val profile = data.proxy?.profile ?: return
+            if (profile.checkUserId() == null || data.recoveryUsed) {
+                stopRunner(false, Protocols.genFriendlyMsg(error.readableMessage))
+                return
+            }
+            data.changeState(State.Connecting)
+            runOnMainDispatcher {
+                data.connectingJob = coroutineContext.job
+                try {
+                    recoverProfile(profile, isTimeout(error))
+                    if (data.proxy == null) throw error
+                    lateInit()
+                    data.changeState(State.Connected)
+                } catch (_: CancellationException) {
+                } catch (e: Exception) {
+                    stopRunner(false, Protocols.genFriendlyMsg(e.readableMessage))
+                } finally {
+                    data.connectingJob = null
+                }
+            }
+        }
+
         fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
             DataStore.baseService = this
 
@@ -322,8 +422,7 @@ class BaseService {
                 return Service.START_NOT_STICKY
             }
 
-            val proxy = ProxyInstance(profile, this)
-            data.proxy = proxy
+            data.recoveryUsed = false
             BootReceiver.enabled = DataStore.persistAcrossReboot
             if (!data.closeReceiverRegistered) {
                 val filter = IntentFilter().apply {
@@ -357,23 +456,27 @@ class BaseService {
 
             data.changeState(State.Connecting)
             runOnMainDispatcher {
+                data.connectingJob = coroutineContext.job
                 try {
                     data.notification = createNotification(ServiceNotification.genTitle(profile))
 
-                    Executable.killAll()    // clean up old processes
-                    preInit()
-                    proxy.init()
-                    DataStore.currentProfile = profile.id
-
-                    proxy.processes = GuardedProcessPool {
-                        Logs.w(it)
-                        stopRunner(false, it.readableMessage)
+                    val pending = profile.id.toString()
+                    if (profile.checkUserId() != null && recoveryPreferences().contains(pending)) {
+                        recoverProfile(profile, recoveryPreferences().getBoolean(pending, false))
                     }
-
-                    startProcesses()
-                    data.changeState(State.Connected)
-
+                    if (data.proxy == null) {
+                        try {
+                            connectProfile(profile)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            if (profile.checkUserId() == null || data.recoveryUsed) throw e
+                            recoverProfile(profile, isTimeout(e))
+                            if (data.proxy == null) throw e
+                        }
+                    }
                     lateInit()
+                    data.changeState(State.Connected)
                 } catch (_: CancellationException) { // if the job was cancelled, it is canceller's responsibility to call stopRunner
                 } catch (_: UnknownHostException) {
                     stopRunner(false, getString(R.string.invalid_server))

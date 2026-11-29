@@ -12,8 +12,11 @@ import android.view.KeyEvent
 import android.view.MenuItem
 import androidx.activity.addCallback
 import androidx.annotation.IdRes
+import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
@@ -48,6 +51,8 @@ import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.parseProxies
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import moe.matsuri.nb4a.utils.Util
 
 class MainActivity : ThemedActivity(),
@@ -57,6 +62,8 @@ class MainActivity : ThemedActivity(),
 
     lateinit var binding: LayoutMainBinding
     lateinit var navigation: NavigationView
+    private var updateCheckJob: Job? = null
+    private var updateDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -123,6 +130,22 @@ class MainActivity : ThemedActivity(),
                 .setMessage(R.string.preview_version_hint)
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
+        }
+    }
+
+    private fun checkForAppUpdate() {
+        if (updateDialog?.isShowing == true) return
+        updateCheckJob = lifecycleScope.launch {
+            val update = findAppUpdate(BuildConfig.CHECK_USER_VERSION, Build.SUPPORTED_ABIS)
+                ?: return@launch
+            lifecycle.withResumed {
+                updateDialog = MaterialAlertDialogBuilder(this@MainActivity)
+                    .setTitle(R.string.app_update_available)
+                    .setMessage(getString(R.string.app_update_version_message, update.tag))
+                    .setPositiveButton(R.string.download) { _, _ -> launchCustomTab(update.downloadUrl) }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
         }
     }
 
@@ -441,12 +464,23 @@ class MainActivity : ThemedActivity(),
         super.onStart()
     }
 
+    override fun onResume() {
+        super.onResume()
+        checkForAppUpdate()
+    }
+
+    override fun onPause() {
+        updateCheckJob?.cancel()
+        super.onPause()
+    }
+
     override fun onStop() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
         super.onStop()
     }
 
     override fun onDestroy() {
+        updateDialog?.dismiss()
         super.onDestroy()
         GroupManager.userInterface = null
         DataStore.configurationStore.unregisterChangeListener(this)
