@@ -8,10 +8,13 @@ import io.nekohasekai.sagernet.fmt.v2ray.parseDuckSoft
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.parseNumericAddress
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -23,7 +26,8 @@ import java.net.Proxy
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 
-private const val CHECK_USER_URL = "http://lamaamaama.hopto.org:8000/check-user/vless"
+private val defaultCheckServer = "http://lamaamaama.hopto.org:8000".toHttpUrl()
+private const val DISCOVERY_PORT = 8000
 private val realityName = Regex("""^VLESS-Reality-([a-zA-Z0-9]+)$""")
 private val userIdSuffix = Regex("""(?:^|-)([PT][0-9]+)$""")
 private val checkUserClient = OkHttpClient.Builder()
@@ -35,8 +39,63 @@ private val checkUserClient = OkHttpClient.Builder()
 
 internal fun ProxyEntity.checkUserId(): String? {
     val bean = requireBean() as? VMessBean ?: return null
-    if (!bean.isVLESS || bean.realityPubKey.isNullOrBlank()) return null
-    return realityUserId(bean.name)
+    return bean.checkUserId()
+}
+
+private fun VMessBean.checkUserId(): String? {
+    if (!isVLESS || realityPubKey.isNullOrBlank()) return null
+    return realityUserId(name)
+}
+
+private fun String?.toCheckServer(): HttpUrl? =
+    this?.trim()?.toHttpUrlOrNull()?.takeIf {
+        it.username.isEmpty() && it.password.isEmpty() && it.encodedPath == "/" &&
+            it.query == null && it.fragment == null
+    }
+
+internal fun discoverRealityCheckServer(profile: ProxyEntity) {
+    val bean = profile.requireBean() as? VMessBean ?: return
+    val userId = bean.checkUserId() ?: return
+    if (bean.realityCheckUrl.toCheckServer() != null) return
+    val serverAddress = bean.serverAddress
+    val uuid = bean.uuid
+    val profileId = profile.id
+    val url = try {
+        HttpUrl.Builder().scheme("http").host(serverAddress).port(DISCOVERY_PORT)
+            .addPathSegment("check-url").build()
+    } catch (_: IllegalArgumentException) {
+        return
+    }
+    runOnIoDispatcher {
+        try {
+            val checkServer = requestRealityCheckServer(url) ?: return@runOnIoDispatcher
+            SagerDatabase.instance.runInTransaction(Runnable {
+                val current = SagerDatabase.proxyDao.getById(profileId) ?: return@Runnable
+                val currentBean = current.requireBean() as? VMessBean ?: return@Runnable
+                if (currentBean.serverAddress == serverAddress && currentBean.uuid == uuid &&
+                    currentBean.checkUserId() == userId && currentBean.realityCheckUrl.toCheckServer() == null
+                ) {
+                    currentBean.realityCheckUrl = checkServer.toString()
+                    SagerDatabase.proxyDao.updateProxy(current.putBean(currentBean))
+                }
+            })
+        } catch (e: IOException) {
+            Logs.i("check-url: request failed", e)
+        } catch (e: JSONException) {
+            Logs.i("check-url: invalid response", e)
+        } catch (e: android.database.sqlite.SQLiteException) {
+            Logs.w(e)
+        }
+    }
+}
+
+private fun requestRealityCheckServer(url: HttpUrl): HttpUrl? {
+    return checkUserClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        if (!response.isSuccessful) return null
+        val bytes = response.peekBody(4097).bytes()
+        if (bytes.size > 4096) return null
+        (JSONObject(bytes.toString(Charsets.UTF_8)).opt("url") as? String).toCheckServer()
+    }
 }
 
 private fun realityUserId(name: String?): String? {
@@ -66,11 +125,6 @@ internal suspend fun fetchRealityProfile(
         .put("userid", userId)
         .put("uuid", bean.uuid)
         .toString()
-    val request = Request.Builder()
-        .url(CHECK_USER_URL)
-        .post(requestBody.toRequestBody("application/json; charset=utf-8".toMediaType()))
-        .build()
-
     val client = network?.let {
         checkUserClient.newBuilder()
             .socketFactory(it.socketFactory)
@@ -81,6 +135,14 @@ internal suspend fun fetchRealityProfile(
     Logs.i("check-user: sending POST")
     val refreshed = try {
         withContext(Dispatchers.IO) {
+            val storedBean = SagerDatabase.proxyDao.getById(profile.id)?.requireBean() as? VMessBean
+            val checkServer = storedBean?.takeIf {
+                it.serverAddress == bean.serverAddress && it.uuid == bean.uuid && it.checkUserId() == userId
+            }?.realityCheckUrl.toCheckServer() ?: bean.realityCheckUrl.toCheckServer() ?: defaultCheckServer
+            val request = Request.Builder()
+                .url(checkServer.newBuilder().addPathSegments("check-user/vless").build())
+                .post(requestBody.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
 
@@ -126,6 +188,7 @@ internal suspend fun fetchRealityProfile(
                 }
                 parsed.apply {
                     name = bean.name
+                    realityCheckUrl = bean.realityCheckUrl
                     customOutboundJson = bean.customOutboundJson
                     customConfigJson = bean.customConfigJson
                     enableMux = bean.enableMux
@@ -147,10 +210,14 @@ internal suspend fun saveRealityProfile(profile: ProxyEntity, refreshed: VMessBe
     withContext(Dispatchers.IO) {
         SagerDatabase.instance.runInTransaction(Callable {
             val current = SagerDatabase.proxyDao.getById(profile.id)
-            val currentBean = current?.requireBean()
-            if (current == null || currentBean != bean || currentBean.name != bean.name) {
+            val currentBean = current?.requireBean() as? VMessBean
+            val expected = (bean as VMessBean).clone().apply {
+                realityCheckUrl = currentBean?.realityCheckUrl
+            }
+            if (current == null || currentBean == null || currentBean != expected || currentBean.name != bean.name) {
                 throw IOException("check-user: profile changed during refresh")
             }
+            refreshed.realityCheckUrl = currentBean.realityCheckUrl
             SagerDatabase.proxyDao.updateProxy(current.putBean(refreshed))
         })
     }

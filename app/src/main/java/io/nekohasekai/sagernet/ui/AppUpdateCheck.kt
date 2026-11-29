@@ -10,8 +10,8 @@ import org.json.JSONException
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-internal const val APP_RELEASES_URL = "https://github.com/mikhailhimei/NekoBoxForAndroid/releases"
-private const val APP_UPDATE_DOWNLOAD_URL = "http://lamaamaama.hopto.org:8000/NekoBox.apk"
+private const val APP_RELEASES_URL = "https://github.com/mikhailhimei/NekoBoxForAndroid/releases"
+internal const val APP_UPDATE_DOWNLOAD_URL = "http://lamaamaama.hopto.org:8000/NekoBox.apk"
 private const val RELEASE_DOWNLOAD_BASE = "$APP_RELEASES_URL/download"
 private const val RELEASES_URL =
     "https://api.github.com/repos/mikhailhimei/NekoBoxForAndroid/releases?per_page=20"

@@ -82,7 +82,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                                 .text(R.string.app_version)
                                 .subText(SagerNet.appVersionNameForDisplay)
                                 .setOnClickAction {
-                                    requireContext().launchCustomTab(APP_RELEASES_URL)
+                                    requireContext().launchCustomTab(APP_UPDATE_DOWNLOAD_URL)
                                 }
                                 .build())
                         .addItem(
