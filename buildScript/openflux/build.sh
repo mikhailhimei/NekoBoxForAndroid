@@ -47,10 +47,10 @@ if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
     done
 fi
 cd "$temp/aar"
-mkdir -p META-INF
-cp "$core/LICENSE" META-INF/OPENFLUX-LICENSE
-cp "$core/NOTICE" META-INF/OPENFLUX-NOTICE
+mkdir -p assets/openflux
+cp "$core/LICENSE" assets/openflux/LICENSE
+cp "$core/NOTICE" assets/openflux/NOTICE
 printf '%s\n' '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.nekohasekai.openflux.nativebridge"/>' > AndroidManifest.xml
 mkdir -p "$(dirname "$output")"
-zip -q -r "$temp/openflux.aar" AndroidManifest.xml META-INF jni
+zip -q -r "$temp/openflux.aar" AndroidManifest.xml assets jni
 mv -- "$temp/openflux.aar" "$output"

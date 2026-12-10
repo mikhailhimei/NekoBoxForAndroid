@@ -224,7 +224,7 @@ abstract class BoxInstance(
             .flatMap { it.chain.entries.asSequence() }
             .first { it.value.id == profile.id }.key
         withContext(Dispatchers.IO) {
-            repeat(40) {
+            repeat(200) {
                 val ready = try {
                     Socket(Proxy.NO_PROXY).use { it.connect(InetSocketAddress("127.0.0.1", port), 100) }
                     true
