@@ -25,7 +25,6 @@ kotlin {
             api(libs.voyager.screenmodel)
             implementation(libs.voyager.transitions)
         }
-        androidMain.kotlin.srcDir("src/jvmSharedMain/kotlin")
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
         }
