@@ -1,7 +1,8 @@
 name: Preview Build
 on:
+  push:
+    branches: [ci/openflux-android]
   workflow_dispatch:
-    inputs:
 jobs:
   libcore:
     name: Native Build (LibCore)
