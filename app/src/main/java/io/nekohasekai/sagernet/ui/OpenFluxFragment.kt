@@ -40,7 +40,9 @@ class OpenFluxFragment : ToolbarFragment(R.layout.layout_openflux) {
                 0
             }
             appBar.updatePadding(top = top)
-            appBar.updateLayoutParams { height = barHeight + top }
+            if (appBar.layoutParams.height != barHeight + top) {
+                appBar.updateLayoutParams { height = barHeight + top }
+            }
             view.updatePadding(bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom)
             insets
         }
