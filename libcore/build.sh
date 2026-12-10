@@ -23,4 +23,4 @@ mkdir -p $proj
 cp -f libcore.aar $proj
 echo ">> install $(realpath $proj)/libcore.aar"
 
-bash ../buildScript/openflux/build.sh
+bash ../buildScript/openflux/build.sh && bash ../buildScript/openflux/build-ui-core.sh

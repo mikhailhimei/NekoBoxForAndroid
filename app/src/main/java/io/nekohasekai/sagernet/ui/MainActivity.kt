@@ -162,6 +162,10 @@ class MainActivity : ThemedActivity(),
         super.onNewIntent(intent)
 
         val uri = intent.data ?: return
+        if (uri.scheme == "openflux" && Build.VERSION.SDK_INT >= 26) {
+            openEmbeddedOpenFlux(uri)
+            return
+        }
 
         runOnDefaultDispatcher {
             if (uri.scheme == "sn" && uri.host == "subscription" || uri.scheme == "clash") {
@@ -359,7 +363,14 @@ class MainActivity : ThemedActivity(),
                 displayFragment(ConfigurationFragment())
             }
 
-            R.id.nav_openflux -> displayFragment(OpenFluxFragment())
+            R.id.nav_openflux -> {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    binding.drawerLayout.closeDrawers()
+                    openEmbeddedOpenFlux()
+                    return true
+                }
+                displayFragment(OpenFluxFragment())
+            }
             R.id.nav_group -> displayFragment(GroupFragment())
             R.id.nav_route -> displayFragment(RouteFragment())
             R.id.nav_settings -> displayFragment(SettingsFragment())
@@ -421,6 +432,15 @@ class MainActivity : ThemedActivity(),
     override fun onBinderDied() {
         connection.disconnect(this)
         connection.connect(this, this)
+    }
+
+    private fun openEmbeddedOpenFlux(link: Uri? = null) {
+        startActivity(Intent(this, io.openflux.android.MainActivity::class.java).apply {
+            if (link != null) {
+                action = Intent.ACTION_VIEW
+                data = link
+            }
+        })
     }
 
     internal fun connectOpenFlux(profileId: Long) {

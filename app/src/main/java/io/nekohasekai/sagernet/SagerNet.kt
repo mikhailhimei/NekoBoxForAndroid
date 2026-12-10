@@ -190,9 +190,10 @@ class SagerNet : Application(),
             }
         }
 
-        fun startService() = ContextCompat.startForegroundService(
-            application, Intent(application, SagerConnection.serviceClass)
-        )
+        fun startService() {
+            if (Build.VERSION.SDK_INT >= 26) io.openflux.android.stopEmbeddedOpenFlux(application)
+            ContextCompat.startForegroundService(application, Intent(application, SagerConnection.serviceClass))
+        }
 
         fun reloadService() =
             application.sendBroadcast(Intent(Action.RELOAD).setPackage(application.packageName))

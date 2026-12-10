@@ -41,6 +41,7 @@ android {
 dependencies {
 
     implementation(fileTree("libs"))
+    implementation(project(":openflux-android"))
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4")
     implementation("androidx.core:core-ktx:1.9.0")

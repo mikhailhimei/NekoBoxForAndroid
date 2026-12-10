@@ -1,0 +1,3 @@
+# Keep the upstream script bytes intact for signature verification.
+src/main/assets/scripts/* -text -whitespace
+src/main/assets/scripts/*.sig binary
