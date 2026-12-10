@@ -7,6 +7,11 @@ import android.os.Bundle
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import java.io.File
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnAttach
@@ -49,6 +54,22 @@ class OpenFluxFragment : ToolbarFragment(R.layout.layout_openflux) {
         view.doOnAttach { ViewCompat.requestApplyInsets(it) }
         val importButton = view.findViewById<MaterialButton>(R.id.openflux_import)
         importButton.setOnClickListener { showImportDialog() }
+        val documentStatus = view.findViewById<TextView>(R.id.openflux_document_status)
+        val configDir = File(requireContext().cacheDir, "tmpcfg")
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    val profileId = DataStore.currentProfile
+                    val documentOpen = DataStore.serviceState.connected && withContext(Dispatchers.IO) {
+                        configDir.listFiles()?.any {
+                            it.name.startsWith("openflux-$profileId-") && it.name.endsWith(".json.document")
+                        } == true
+                    }
+                    documentStatus.visibility = if (documentOpen) View.VISIBLE else View.GONE
+                    delay(500)
+                }
+            }
+        }
         if (!OpenFlux.executable().canExecute()) {
             importButton.isEnabled = false
             view.findViewById<View>(R.id.openflux_unavailable).visibility = View.VISIBLE

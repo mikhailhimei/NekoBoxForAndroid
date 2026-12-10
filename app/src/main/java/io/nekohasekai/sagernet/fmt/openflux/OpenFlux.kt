@@ -44,10 +44,11 @@ internal object OpenFlux {
         }
     }
 
-    fun configuration(bean: SOCKSBean, port: Int) = JSONObject()
+    fun configuration(bean: SOCKSBean, port: Int, cookieStore: File) = JSONObject()
         .put("Link", bean.openFluxLink)
         .put("Listen", "127.0.0.1:$port")
         .put("Username", bean.username)
         .put("Password", bean.password)
+        .put("CookieStore", cookieStore.absolutePath)
         .toString()
 }

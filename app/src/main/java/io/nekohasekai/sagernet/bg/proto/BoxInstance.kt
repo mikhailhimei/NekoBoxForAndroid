@@ -116,14 +116,15 @@ abstract class BoxInstance(
                     bean is SOCKSBean && bean.isOpenFlux -> {
                         val executable = OpenFlux.executable()
                         check(executable.canExecute()) { app.getString(R.string.openflux_unavailable) }
-                        val configFile = File.createTempFile("openflux-", ".json", cacheDir)
+                        val configFile = File.createTempFile("openflux-${profile.id}-", ".json", cacheDir)
                         cacheFiles.addAll(listOf(configFile, File(configFile.path + ".captcha"),
                             File(configFile.path + ".captcha.tmp"), File(configFile.path + ".captcha.answer"),
                             File(configFile.path + ".captcha.answer.tmp")))
                         val startupError = File(configFile.path + ".error")
-                        cacheFiles.add(startupError)
+                        cacheFiles.addAll(listOf(startupError, File(configFile.path + ".document")))
                         openFluxStartupErrors[port] = startupError
-                        configFile.writeText(OpenFlux.configuration(bean, port))
+                        val cookieStore = File(app.noBackupFilesDir, "openflux-${profile.id}-cookies.json")
+                        configFile.writeText(OpenFlux.configuration(bean, port, cookieStore))
                         processes.start(listOf(executable.absolutePath, configFile.absolutePath))
                     }
 
@@ -230,7 +231,12 @@ abstract class BoxInstance(
             .flatMap { it.chain.entries.asSequence() }
             .first { it.value.id == profile.id }.key
         withContext(Dispatchers.IO) {
-            repeat(200) {
+            val started = SystemClock.elapsedRealtime()
+            val startupError = openFluxStartupErrors[port]
+            val captcha = startupError?.let { File(it.path.removeSuffix(".error") + ".captcha") }
+            var deadline = started + 30_000
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (captcha?.exists() == true) deadline = started + 205_000
                 val detail = openFluxStartupErrors[port]?.let { file ->
                     runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()
                 }

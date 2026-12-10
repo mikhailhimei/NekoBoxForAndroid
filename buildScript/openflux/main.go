@@ -17,10 +17,11 @@ import (
 )
 
 type proxyConfig struct {
-	Link     string
-	Listen   string
-	Username string
-	Password string
+	Link        string
+	Listen      string
+	Username    string
+	Password    string
+	CookieStore string
 }
 
 type sessionTransport struct {
@@ -100,10 +101,29 @@ func run() error {
 	}
 	mobile.SetDebugLevel(0)
 	mobile.SetLowMemory(true)
+	if config.CookieStore != "" {
+		if err := mobile.SetCookieStorePath(config.CookieStore); err != "" {
+			return fmt.Errorf("could not initialize OpenFlux cookie storage")
+		}
+	}
 	stopCaptcha := make(chan struct{})
 	defer close(stopCaptcha)
-	go relayCaptcha(os.Args[1], stopCaptcha)
-	if errorMessage := startProxy(profile, config); errorMessage != "" {
+	solved := make(chan struct{}, 1)
+	go relayCaptcha(os.Args[1], stopCaptcha, solved)
+	singleVolga := !profile.Negotiate && profile.Mode == "" && profile.Transports[0].Type == "vyandex"
+	errorMessage := startProxy(profile, config)
+	if errorMessage != "" && singleVolga && mobile.PendingCaptchaReason() == "smartcaptcha" {
+		select {
+		case <-solved:
+			errorMessage = startProxy(profile, config)
+		case <-time.After(3 * time.Minute):
+			return fmt.Errorf("Yandex verification timed out")
+		}
+	}
+	if errorMessage != "" {
+		if singleVolga && mobile.PendingCaptchaReason() == "smartcaptcha" {
+			return fmt.Errorf("Yandex still requires verification")
+		}
 		logs := mobile.ReadLogs()
 		if strings.Contains(errorMessage, "handshake timed out") {
 			for _, line := range strings.Split(logs, "\n") {
@@ -117,6 +137,11 @@ func run() error {
 		return fmt.Errorf("OpenFlux transport failed to start")
 	}
 	defer mobile.StopProxy()
+	if singleVolga && mobile.ProxyIsConnected() {
+		path := os.Args[1] + ".document"
+		_ = os.WriteFile(path, nil, 0600)
+		defer os.Remove(path)
+	}
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(signals)
@@ -125,7 +150,7 @@ func run() error {
 }
 
 // relayCaptcha connects the mobile core's manual check callbacks to the NekoBox UI.
-func relayCaptcha(profilePath string, stop <-chan struct{}) {
+func relayCaptcha(profilePath string, stop <-chan struct{}, solved chan<- struct{}) {
 	request := profilePath + ".captcha"
 	answer := request + ".answer"
 	defer os.Remove(request)
@@ -165,7 +190,12 @@ func relayCaptcha(profilePath string, stop <-chan struct{}) {
 		if err == nil {
 			_ = os.Remove(answer)
 			if len(data) <= 8192 && strings.HasPrefix(string(data), "spravka=") {
-				_ = mobile.SubmitCaptchaCookies(string(data))
+				if mobile.SubmitCaptchaCookies(string(data)) == "" {
+					select {
+					case solved <- struct{}{}:
+					default:
+					}
+				}
 				_ = os.Remove(request)
 				last = ""
 			}

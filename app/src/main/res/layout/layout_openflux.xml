@@ -34,6 +34,14 @@
                 android:text="@string/openflux_unavailable"
                 android:visibility="gone" />
 
+            <TextView
+                android:id="@+id/openflux_document_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:text="@string/openflux_document_open"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/openflux_profiles"
                 android:layout_width="match_parent"

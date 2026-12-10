@@ -595,4 +595,5 @@
     <string name="openflux_captcha_title">Yandex verification</string>
     <string name="openflux_captcha_pending">Complete the verification on the page, then try again.</string>
     <string name="openflux_captcha_webview">Update Android System WebView to open the exit verification.</string>
+    <string name="openflux_document_open">Yandex document opened</string>
 </resources>

@@ -507,4 +507,5 @@
     <string name="openflux_captcha_title">Проверка Яндекса</string>
     <string name="openflux_captcha_pending">Пройдите проверку на странице и нажмите OK ещё раз.</string>
     <string name="openflux_captcha_webview">Обновите Android System WebView, чтобы открыть проверку сервера.</string>
+    <string name="openflux_document_open">Яндекс Документ открыт</string>
 </resources>
