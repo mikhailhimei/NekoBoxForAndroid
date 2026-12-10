@@ -116,7 +116,9 @@ abstract class BoxInstance(
                         val executable = OpenFlux.executable()
                         check(executable.canExecute()) { app.getString(R.string.openflux_unavailable) }
                         val configFile = File.createTempFile("openflux-", ".json", cacheDir)
-                        cacheFiles.add(configFile)
+                        cacheFiles.addAll(listOf(configFile, File(configFile.path + ".captcha"),
+                            File(configFile.path + ".captcha.tmp"), File(configFile.path + ".captcha.answer"),
+                            File(configFile.path + ".captcha.answer.tmp")))
                         configFile.writeText(OpenFlux.configuration(bean, port))
                         processes.start(listOf(executable.absolutePath, configFile.absolutePath))
                     }

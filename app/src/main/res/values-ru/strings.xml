@@ -504,4 +504,7 @@
     <string name="openflux_invalid_link">Некорректная ссылка OpenFlux.</string>
     <string name="openflux_unavailable">OpenFlux недоступен в этой сборке для вашего устройства.</string>
     <string name="openflux_start_failed">OpenFlux не запустился. Проверьте журнал подключения.</string>
+    <string name="openflux_captcha_title">Проверка Яндекса</string>
+    <string name="openflux_captcha_pending">Пройдите проверку на странице и нажмите OK ещё раз.</string>
+    <string name="openflux_captcha_webview">Обновите Android System WebView, чтобы открыть проверку сервера.</string>
 </resources>

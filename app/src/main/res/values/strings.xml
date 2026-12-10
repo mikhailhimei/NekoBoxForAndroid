@@ -592,4 +592,7 @@
     <string name="openflux_invalid_link">Invalid OpenFlux link.</string>
     <string name="openflux_unavailable">OpenFlux is unavailable in this build for your device.</string>
     <string name="openflux_start_failed">OpenFlux did not start. Check the connection log.</string>
+    <string name="openflux_captcha_title">Yandex verification</string>
+    <string name="openflux_captcha_pending">Complete the verification on the page, then try again.</string>
+    <string name="openflux_captcha_webview">Update Android System WebView to open the exit verification.</string>
 </resources>

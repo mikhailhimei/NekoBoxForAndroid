@@ -62,6 +62,7 @@ class MainActivity : ThemedActivity(),
 
     lateinit var binding: LayoutMainBinding
     lateinit var navigation: NavigationView
+    private val openFluxCaptcha = OpenFluxCaptcha(this)
     private var updateCheckJob: Job? = null
     private var updateDialog: AlertDialog? = null
 
@@ -101,6 +102,7 @@ class MainActivity : ThemedActivity(),
         binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
 
         setContentView(binding.root)
+        openFluxCaptcha.start()
         changeState(BaseService.State.Idle)
         connection.connect(this, this)
         DataStore.configurationStore.registerChangeListener(this)
@@ -496,6 +498,7 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onDestroy() {
+        openFluxCaptcha.dismiss()
         updateDialog?.dismiss()
         super.onDestroy()
         GroupManager.userInterface = null

@@ -7,8 +7,10 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/p1neappleXpress/OpenFlux/share"
 	mobile "openflux-mobile"
@@ -102,11 +104,63 @@ func run() error {
 		return fmt.Errorf("OpenFlux transport failed to start")
 	}
 	defer mobile.StopProxy()
+	stopCaptcha := make(chan struct{})
+	defer close(stopCaptcha)
+	go relayCaptcha(os.Args[1], stopCaptcha)
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(signals)
 	<-signals
 	return nil
+}
+
+// relayCaptcha connects the mobile core's manual check callbacks to the NekoBox UI.
+func relayCaptcha(profilePath string, stop <-chan struct{}) {
+	request := profilePath + ".captcha"
+	answer := request + ".answer"
+	defer os.Remove(request)
+	defer os.Remove(answer)
+	tick := time.NewTicker(500 * time.Millisecond)
+	defer tick.Stop()
+	var last string
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+		}
+		url := mobile.PendingCaptchaURL()
+		proxy := mobile.PendingCaptchaProxy()
+		if url == "" || mobile.PendingCaptchaOwn() || mobile.PendingCaptchaReason() != "smartcaptcha" {
+			_ = os.Remove(request)
+			_ = os.Remove(answer)
+			last = ""
+			continue
+		}
+		identity := url + "\n" + proxy
+		if identity != last {
+			payload, _ := json.Marshal(map[string]string{"url": url, "proxy": proxy,
+				"id": strconv.FormatInt(time.Now().UnixNano(), 10)})
+			_ = os.Remove(answer)
+			temp := request + ".tmp"
+			if err := os.WriteFile(temp, payload, 0600); err != nil {
+				continue
+			}
+			if err := os.Rename(temp, request); err != nil {
+				continue
+			}
+			last = identity
+		}
+		data, err := os.ReadFile(answer)
+		if err == nil {
+			_ = os.Remove(answer)
+			if len(data) <= 8192 && strings.HasPrefix(string(data), "spravka=") {
+				_ = mobile.SubmitCaptchaCookies(string(data))
+				_ = os.Remove(request)
+				last = ""
+			}
+		}
+	}
 }
 
 func main() {
