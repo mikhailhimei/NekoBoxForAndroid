@@ -4,6 +4,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
 export GOTOOLCHAIN=go1.26.6
+export GOFLAGS="${GOFLAGS:-} -buildvcs=false"
 mobile_version=v0.0.0-20260908204917-8b95e45f8d3e
 mobile_source=$(go mod download -json "golang.org/x/mobile@$mobile_version" | python3 -c 'import json,sys; print(json.load(sys.stdin)["Dir"])')
 cp -R "$mobile_source" "$temp/mobile"
