@@ -1,0 +1,37 @@
+name: Sign OpenFlux test APK
+on: push
+permissions:
+  actions: read
+  contents: read
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: APKs
+          run-id: 48503629657
+          github-token: ${{ github.token }}
+          path: unsigned
+      - name: Sign and verify the ARM64 test APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_tools=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -1)
+          test -x "$sdk_tools"
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/openflux-test.jks" -storepass android -keypass android -alias openflux-test -dname "CN=NekoBox OpenFlux Test" -keyalg RSA -keysize 2048 -validity 3650
+          mkdir signed
+          apk=signed/NekoBox-OpenFlux-arm64-v8a-test.apk
+          "$sdk_tools" sign --ks "$RUNNER_TEMP/openflux-test.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias openflux-test --out "$apk" unsigned/*-arm64-v8a-*.apk
+          "$sdk_tools" verify --verbose --print-certs "$apk"
+          "${sdk_tools%/*}/aapt" dump badging "$apk" | sed -n '1p'
+          unzip -Z1 "$apk" | awk '/lib\/arm64-v8a\/lib(gojni|openflux_exec)\.so/ {print; n++} END {exit n!=2}'
+          (cd signed && sha256sum -- *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NekoBox-OpenFlux-ARM64
+          path: signed/
