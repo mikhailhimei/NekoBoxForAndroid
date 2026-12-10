@@ -43,6 +43,7 @@ abstract class BoxInstance(
     val externalInstances = hashMapOf<Int, AbstractInstance>()
     open lateinit var processes: GuardedProcessPool
     private var cacheFiles = ArrayList<File>()
+    private val openFluxStartupErrors = mutableMapOf<Int, File>()
     fun isInitialized(): Boolean {
         return ::config.isInitialized && ::box.isInitialized
     }
@@ -119,6 +120,9 @@ abstract class BoxInstance(
                         cacheFiles.addAll(listOf(configFile, File(configFile.path + ".captcha"),
                             File(configFile.path + ".captcha.tmp"), File(configFile.path + ".captcha.answer"),
                             File(configFile.path + ".captcha.answer.tmp")))
+                        val startupError = File(configFile.path + ".error")
+                        cacheFiles.add(startupError)
+                        openFluxStartupErrors[port] = startupError
                         configFile.writeText(OpenFlux.configuration(bean, port))
                         processes.start(listOf(executable.absolutePath, configFile.absolutePath))
                     }
@@ -227,6 +231,12 @@ abstract class BoxInstance(
             .first { it.value.id == profile.id }.key
         withContext(Dispatchers.IO) {
             repeat(200) {
+                val detail = openFluxStartupErrors[port]?.let { file ->
+                    runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()
+                }
+                if (!detail.isNullOrBlank()) {
+                    error(detail)
+                }
                 val ready = try {
                     Socket(Proxy.NO_PROXY).use { it.connect(InetSocketAddress("127.0.0.1", port), 100) }
                     true

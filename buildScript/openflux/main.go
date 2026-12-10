@@ -100,13 +100,23 @@ func run() error {
 	}
 	mobile.SetDebugLevel(0)
 	mobile.SetLowMemory(true)
-	if errorMessage := startProxy(profile, config); errorMessage != "" {
-		return fmt.Errorf("OpenFlux transport failed to start")
-	}
-	defer mobile.StopProxy()
 	stopCaptcha := make(chan struct{})
 	defer close(stopCaptcha)
 	go relayCaptcha(os.Args[1], stopCaptcha)
+	if errorMessage := startProxy(profile, config); errorMessage != "" {
+		logs := mobile.ReadLogs()
+		if strings.Contains(errorMessage, "handshake timed out") {
+			for _, line := range strings.Split(logs, "\n") {
+				const diagnostic = "[SESSION] handshake not complete (handshake-failure): "
+				if _, detail, ok := strings.Cut(line, diagnostic); ok {
+					return fmt.Errorf("OpenFlux handshake timed out: %s", detail)
+				}
+			}
+			return fmt.Errorf("OpenFlux handshake timed out")
+		}
+		return fmt.Errorf("OpenFlux transport failed to start")
+	}
+	defer mobile.StopProxy()
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(signals)
@@ -165,6 +175,9 @@ func relayCaptcha(profilePath string, stop <-chan struct{}) {
 
 func main() {
 	if err := run(); err != nil {
+		if len(os.Args) == 2 && os.Args[1] != "inspect" {
+			_ = os.WriteFile(os.Args[1]+".error", []byte(err.Error()), 0600)
+		}
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
