@@ -9,6 +9,9 @@ plugins {
 kotlin {
     androidTarget()
     jvmToolchain(17)
+    compilerOptions {
+        optIn.addAll("kotlin.io.encoding.ExperimentalEncodingApi", "androidx.compose.foundation.layout.ExperimentalLayoutApi")
+    }
 
     sourceSets {
         commonMain.dependencies {

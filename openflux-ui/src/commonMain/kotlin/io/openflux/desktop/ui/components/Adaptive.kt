@@ -9,18 +9,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import io.openflux.desktop.ui.theme.AppTheme
 
 /** The window's content size, for parts that cannot measure their parent (dialogs, scrolled pages). */
 @Composable
-fun windowSize(): DpSize {
-    val size = LocalWindowInfo.current.containerSize
-    return with(LocalDensity.current) { DpSize(size.width.toDp(), size.height.toDp()) }
-}
+expect fun windowSize(): DpSize
 
 /** As wide as the parent allows, but not wider than [max]. */
 fun Modifier.fillUpTo(max: Dp): Modifier = widthIn(max = max).fillMaxWidth()
