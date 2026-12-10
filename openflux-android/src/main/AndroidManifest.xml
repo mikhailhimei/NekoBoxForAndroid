@@ -4,6 +4,10 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application>
+        <!-- Compose's resource reader initializes per process. All of its UI runs here. -->
+        <provider android:name="org.jetbrains.compose.resources.AndroidContextProvider"
+            android:authorities="${applicationId}.resources.AndroidContextProvider"
+            android:exported="false" android:process=":openflux" />
         <activity android:name=".MainActivity" android:exported="false"
             android:process=":openflux" android:launchMode="singleTop" android:theme="@style/AppTheme"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
