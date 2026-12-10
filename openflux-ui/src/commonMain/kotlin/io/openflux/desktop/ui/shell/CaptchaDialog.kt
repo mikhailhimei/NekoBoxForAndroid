@@ -72,6 +72,12 @@ fun CaptchaDialog() {
             style = AppTheme.typography.body,
             color = AppTheme.colors.text,
         )
+        Spacer(Modifier.height(AppTheme.spacing.s))
+        TextAction(
+            if (isSetupPage) "Открыть страницу настройки заново" else "Обновить страницу",
+            connection::openCaptcha,
+            enabled = !current.busy,
+        )
         // The error first: the page below may take the rest of a short window.
         if (current.error.isNotBlank()) {
             Spacer(Modifier.height(AppTheme.spacing.m))
@@ -87,11 +93,6 @@ fun CaptchaDialog() {
             if (shown != null) browsers.Page(shown, Modifier.fillMaxSize())
             else Text(current.progress.ifEmpty { "Открываю страницу проверки…" }, style = AppTheme.typography.body, color = AppTheme.colors.textSecondary)
         }
-        Spacer(Modifier.height(AppTheme.spacing.s))
-        TextAction(
-            if (isSetupPage) "Открыть страницу настройки заново" else "Открыть страницу проверки заново",
-            connection::openCaptcha,
-            enabled = !current.busy,
-        )
+
     }
 }

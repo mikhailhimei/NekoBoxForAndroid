@@ -164,6 +164,10 @@ class MainActivity : ThemedActivity(),
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
 
+        if (intent.action == packageName + ".SHOW_CONFIGURATION") {
+            displayFragmentWithId(R.id.nav_configuration)
+            return
+        }
         val uri = intent.data ?: return
         if (uri.scheme == "openflux" && Build.VERSION.SDK_INT >= 26) {
             openEmbeddedOpenFlux(uri)

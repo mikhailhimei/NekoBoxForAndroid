@@ -63,7 +63,7 @@ import io.openflux.desktop.ui.components.Toaster
 import io.openflux.desktop.ui.home.HomeTab
 import io.openflux.desktop.ui.logs.LogsTab
 import io.openflux.desktop.ui.profiles.ProfilesTab
-import io.openflux.desktop.ui.settings.SettingsTab
+import io.openflux.desktop.ui.components.TextAction
 import io.openflux.desktop.ui.theme.AppTheme
 import io.openflux.desktop.ui.theme.OpenFluxTheme
 
@@ -103,11 +103,11 @@ val LocalShell = staticCompositionLocalOf { ShellController() }
 
 /** The sections of the app: «Транспорты» (JS transports) is there only while the experimental features are on. */
 fun appTabs(experimental: Boolean): List<Tab> =
-    if (experimental) listOf(HomeTab, ProfilesTab, io.openflux.desktop.ui.scripts.ScriptsTab, LogsTab, SettingsTab)
-    else listOf(HomeTab, ProfilesTab, LogsTab, SettingsTab)
+    if (experimental) listOf(HomeTab, ProfilesTab, io.openflux.desktop.ui.scripts.ScriptsTab, LogsTab)
+    else listOf(HomeTab, ProfilesTab, LogsTab)
 
 @Composable
-fun OpenFluxApp(container: AppContainer, scrollbars: Scrollbars, shortcuts: Shortcuts, browsers: BrowserViews = NoBrowserViews) {
+fun OpenFluxApp(container: AppContainer, scrollbars: Scrollbars, shortcuts: Shortcuts, browsers: BrowserViews = NoBrowserViews, onBackToHost: (() -> Unit)? = null) {
     val settings by container.settings.settings.collectAsState()
     // Once a day: look for updates of the installed script transports (only with the experimental features on).
     LaunchedEffect(settings.experimental) { if (settings.experimental) runCatching { container.scriptUpdater.autoCheck() } }
@@ -129,13 +129,13 @@ fun OpenFluxApp(container: AppContainer, scrollbars: Scrollbars, shortcuts: Shor
             LocalShortcuts provides shortcuts,
             LocalShell provides shell,
         ) {
-            AppShell(shell, toaster)
+            AppShell(shell, toaster, onBackToHost)
         }
     }
 }
 
 @Composable
-private fun AppShell(shell: ShellController, toaster: Toaster) {
+private fun AppShell(shell: ShellController, toaster: Toaster, onBackToHost: (() -> Unit)?) {
     val container = LocalAppContainer.current
     val shortcuts = LocalShortcuts.current
     val touch = LocalTouchUi.current
@@ -153,7 +153,9 @@ private fun AppShell(shell: ShellController, toaster: Toaster) {
         LaunchedEffect(incomingLink) { if (incomingLink != null) navigator.current = ProfilesTab }
         // Back from another section returns home; screens handle their own
         // inner steps first. Only on touch: Esc stays with dialogs on the desktop.
-        PlatformBackHandler(enabled = touch && navigator.current.key != HomeTab.key) { navigator.current = HomeTab }
+        PlatformBackHandler(enabled = touch && (onBackToHost != null || navigator.current.key != HomeTab.key)) {
+            if (onBackToHost != null) onBackToHost() else navigator.current = HomeTab
+        }
         DisposableEffect(navigator) {
             val unregister = shortcuts.register { event ->
                 if (event.type != KeyEventType.KeyDown || !event.isCtrlPressed) return@register false
@@ -193,22 +195,29 @@ private fun AppShell(shell: ShellController, toaster: Toaster) {
                     Box(Modifier.fillMaxSize()) { navigator.saveableState("tab", tab) { tab.Content() } }
                 }
             }
-            if (shell.widthClass == WidthClass.Phone) {
-                Column(Modifier.fillMaxSize()) {
-                    content(Modifier.weight(1f).fillMaxWidth())
-                    BottomBar(current = navigator.current, tabs = tabs, onSelect = { navigator.current = it })
+            Column(Modifier.fillMaxSize()) {
+                if (onBackToHost != null) {
+                    TextAction("‹ Назад в NekoBox", onBackToHost, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
-            } else Row(Modifier.fillMaxSize()) {
-                Sidebar(
-                    current = navigator.current,
-                    tabs = tabs,
-                    collapsed = collapsed,
-                    canExpand = shell.widthClass != WidthClass.Compact,
-                    onSelect = { navigator.current = it },
-                    onToggleCollapsed = { container.settings.update { s -> s.copy(sidebarCollapsed = !s.sidebarCollapsed) } },
-                    modifier = Modifier.fillMaxHeight().width(if (collapsed) AppTheme.dimens.sidebarCompactWidth else AppTheme.dimens.sidebarWidth),
-                )
-                content(Modifier.weight(1f).fillMaxHeight())
+                if (shell.widthClass == WidthClass.Phone) {
+                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                        content(Modifier.weight(1f).fillMaxWidth())
+                        BottomBar(current = navigator.current, tabs = tabs, onSelect = { navigator.current = it })
+                    }
+                } else {
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        Sidebar(
+                            current = navigator.current,
+                            tabs = tabs,
+                            collapsed = collapsed,
+                            canExpand = shell.widthClass != WidthClass.Compact,
+                            onSelect = { navigator.current = it },
+                            onToggleCollapsed = { container.settings.update { s -> s.copy(sidebarCollapsed = !s.sidebarCollapsed) } },
+                            modifier = Modifier.fillMaxHeight().width(if (collapsed) AppTheme.dimens.sidebarCompactWidth else AppTheme.dimens.sidebarWidth),
+                        )
+                        content(Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
             }
             // Above the bottom bar on a phone.
             val toastGap = if (shell.widthClass == WidthClass.Phone) AppTheme.dimens.bottomBarHeight + AppTheme.spacing.m else AppTheme.spacing.xxl

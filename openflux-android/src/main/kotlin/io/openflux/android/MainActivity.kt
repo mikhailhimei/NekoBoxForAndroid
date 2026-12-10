@@ -69,8 +69,14 @@ class MainActivity : ComponentActivity() {
                 else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
             }
-            OpenFluxApp(container, NoScrollbars, remember { Shortcuts() }, WebBrowserViews)
+            OpenFluxApp(container, NoScrollbars, remember { Shortcuts() }, WebBrowserViews, ::returnToConfiguration)
         }
+    }
+
+    private fun returnToConfiguration() {
+        startActivity(Intent(packageName + ".SHOW_CONFIGURATION").setClassName(packageName, "io.nekohasekai.sagernet.ui.MainActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        finish()
     }
 
     override fun onNewIntent(intent: Intent) {
