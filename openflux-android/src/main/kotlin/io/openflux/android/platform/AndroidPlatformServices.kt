@@ -39,18 +39,28 @@ class AndroidPlatformServices(
     private val random = SecureRandom()
     private val clipboard get() = context.getSystemService(ClipboardManager::class.java)
 
-    override suspend fun bindOpenFluxDocument(invitation: String, document: String): String =
+    private fun decodeSetupInvitation(invitation: String): org.json.JSONObject {
+        val payload = invitation.removePrefix("openflux://setup/")
+        require(payload.length in 1..4096) { "Неверная ссылка настройки" }
+        val raw = android.util.Base64.decode(payload, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
+        return org.json.JSONObject(String(raw, Charsets.UTF_8))
+    }
+
+    override fun openFluxSetupNeedsOrigin(invitation: String): Boolean =
+        runCatching { decodeSetupInvitation(invitation).optString("origin").isBlank() }.getOrDefault(true)
+
+    override suspend fun bindOpenFluxDocument(invitation: String, document: String, serverAddress: String): String =
         withContext(Dispatchers.IO) {
-            val payload = invitation.removePrefix("openflux://setup/")
-            require(payload.length in 1..4096) { "Неверная ссылка настройки" }
-            val raw = android.util.Base64.decode(payload, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
-            val invite = org.json.JSONObject(String(raw, Charsets.UTF_8))
-            val origin = java.net.URI(invite.getString("origin"))
+            val invite = decodeSetupInvitation(invitation)
+            val server = invite.optString("origin").ifBlank { serverAddress.trim() }
+            val origin = runCatching { java.net.URI(server) }.getOrNull()
+            require(origin != null && origin.scheme == "https" && origin.host != null && origin.userInfo == null &&
+                origin.query == null && origin.fragment == null && origin.path in listOf("", "/")) {
+                "Укажите HTTPS-адрес админки, например https://vpn.example.com"
+            }
             val id = invite.getString("id")
             val token = invite.getString("token")
-            require(origin.scheme == "https" && origin.host != null && origin.userInfo == null &&
-                origin.query == null && origin.fragment == null && origin.path in listOf("", "/") &&
-                id.matches(Regex("[A-Z][0-9]{1,15}")) && token.matches(Regex("[a-f0-9]{64}"))) {
+            require(id.matches(Regex("[A-Z][0-9]{1,15}")) && token.matches(Regex("[a-f0-9]{64}"))) {
                 "Неверная ссылка настройки"
             }
             val connection = URL(origin.toString().trimEnd('/') + "/api/setup/document").openConnection() as HttpURLConnection

@@ -169,7 +169,8 @@ interface PlatformServices {
     /** The QR modules of [text], rows of dark (true) cells. */
     fun qrMatrix(text: String): List<BooleanArray>
     fun openUrl(url: String)
-    suspend fun bindOpenFluxDocument(invitation: String, document: String): String =
+    fun openFluxSetupNeedsOrigin(invitation: String): Boolean = true
+    suspend fun bindOpenFluxDocument(invitation: String, document: String, serverAddress: String): String =
         error("Настройка документа недоступна на этой платформе")
     /** A new random channel key (64 hex characters). */
     fun newSecret(): String

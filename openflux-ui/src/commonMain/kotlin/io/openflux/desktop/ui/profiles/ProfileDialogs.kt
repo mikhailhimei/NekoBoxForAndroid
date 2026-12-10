@@ -63,20 +63,22 @@ fun ImportDialog(model: ProfilesScreenModel) {
     var notice by remember { mutableStateOf<String?>(null) }
     var setupOpen by remember { mutableStateOf(false) }
     var document by remember { mutableStateOf("") }
+    var serverAddress by remember { mutableStateOf("") }
     var binding by remember { mutableStateOf(false) }
     val managed = text.startsWith("openflux://setup/")
     if (setupOpen) {
+        val needsOrigin = remember(text) { platform.openFluxSetupNeedsOrigin(text) }
         AppDialog(
             title = "Укажите Яндекс Документ",
             onDismiss = { if (!binding) setupOpen = false },
             primary = if (binding) "Сохраняю…" else "Привязать документ",
-            primaryEnabled = document.isNotBlank() && !binding,
+            primaryEnabled = document.isNotBlank() && (!needsOrigin || serverAddress.isNotBlank()) && !binding,
             onPrimary = {
                 scope.launch {
                     binding = true
                     notice = null
                     try {
-                        val link = platform.bindOpenFluxDocument(text, document.trim())
+                        val link = platform.bindOpenFluxDocument(text, document.trim(), serverAddress)
                         val imported = model.preview(link, source)
                         if (imported is ImportPreview.Ready) {
                             val profile = model.import(imported)
@@ -94,6 +96,10 @@ fun ImportDialog(model: ProfilesScreenModel) {
                 }
             },
         ) {
+            if (needsOrigin) {
+                AppTextField(value = serverAddress, onValueChange = { serverAddress = it },
+                    placeholder = "HTTPS-адрес админки")
+            }
             Text("Создайте документ и включите редактирование по ссылке.", color = AppTheme.colors.text)
             AppButton("Создать Яндекс Документ", { platform.openUrl("https://docs.yandex.ru/") })
             AppTextField(value = document, onValueChange = { document = it },
