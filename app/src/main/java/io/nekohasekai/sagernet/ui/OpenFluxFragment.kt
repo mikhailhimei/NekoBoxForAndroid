@@ -2,10 +2,16 @@ package io.nekohasekai.sagernet.ui
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnAttach
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -25,6 +31,20 @@ class OpenFluxFragment : ToolbarFragment(R.layout.layout_openflux) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         toolbar.setTitle(R.string.openflux_name)
+        val appBar = view.findViewById<View>(R.id.appbar)
+        val barHeight = appBar.layoutParams.height
+        ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
+            val top = if (Build.VERSION.SDK_INT >= 35) {
+                insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
+            } else {
+                0
+            }
+            appBar.updatePadding(top = top)
+            appBar.updateLayoutParams { height = barHeight + top }
+            view.updatePadding(bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom)
+            insets
+        }
+        view.doOnAttach { ViewCompat.requestApplyInsets(it) }
         val importButton = view.findViewById<MaterialButton>(R.id.openflux_import)
         importButton.setOnClickListener { showImportDialog() }
         if (!OpenFlux.executable().canExecute()) {
