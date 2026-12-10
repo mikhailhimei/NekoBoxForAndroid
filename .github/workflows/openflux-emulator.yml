@@ -1,7 +1,5 @@
 name: OpenFlux launch smoke test
 on:
-  push:
-    branches: [ci/openflux-startup-check]
   workflow_dispatch:
     inputs:
       apk_run:
@@ -44,6 +42,14 @@ jobs:
           adb logcat -d -s AndroidRuntime OpenFluxStartup | tail -100
           adb shell pidof "$pkg:openflux"
           adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep 'io.openflux.android.MainActivity'
+          for attempt in 1 2; do
+            adb shell input keyevent KEYCODE_BACK
+            sleep 1
+            if adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep 'io.nekohasekai.sagernet.ui.MainActivity'; then
+              exit 0
+            fi
+          done
+          exit 1
           SCRIPT
       - uses: reactivecircus/android-emulator-runner@v2
         with:
