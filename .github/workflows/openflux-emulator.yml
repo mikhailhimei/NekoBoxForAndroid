@@ -34,6 +34,7 @@ jobs:
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -print | sort -V | tail -1)
           pkg=$("$aapt" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
           adb install "$apk"
+          adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
           adb logcat -c
           adb shell am start -W -a android.intent.action.VIEW -d openflux://v1/test -n "$pkg/io.nekohasekai.sagernet.ui.MainActivity"
           sleep 8
@@ -42,9 +43,10 @@ jobs:
           adb logcat -d -s AndroidRuntime OpenFluxStartup | tail -100
           adb shell pidof "$pkg:openflux"
           adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep 'io.openflux.android.MainActivity'
-          for attempt in 1 2; do
+          for attempt in 1 2 3; do
             adb shell input keyevent KEYCODE_BACK
-            sleep 1
+            sleep 2
+            adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true
             if adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep 'io.nekohasekai.sagernet.ui.MainActivity'; then
               exit 0
             fi
