@@ -44,6 +44,7 @@ import io.openflux.desktop.ui.components.LocalToaster
 import io.openflux.desktop.ui.components.QrCode
 import io.openflux.desktop.ui.components.Tone
 import io.openflux.desktop.ui.theme.AppTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -60,6 +61,46 @@ fun ImportDialog(model: ProfilesScreenModel) {
     var text by remember { mutableStateOf("") }
     var source by remember { mutableStateOf(ProfileSource.Link) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var setupOpen by remember { mutableStateOf(false) }
+    var document by remember { mutableStateOf("") }
+    var binding by remember { mutableStateOf(false) }
+    val managed = text.startsWith("openflux://setup/")
+    if (setupOpen) {
+        AppDialog(
+            title = "Укажите Яндекс Документ",
+            onDismiss = { if (!binding) setupOpen = false },
+            primary = if (binding) "Сохраняю…" else "Привязать документ",
+            primaryEnabled = document.isNotBlank() && !binding,
+            onPrimary = {
+                scope.launch {
+                    binding = true
+                    notice = null
+                    try {
+                        val link = platform.bindOpenFluxDocument(text, document.trim())
+                        val imported = model.preview(link, source)
+                        if (imported is ImportPreview.Ready) {
+                            val profile = model.import(imported)
+                            toaster.show("Профиль «${profile.name}» добавлен", Tone.Success)
+                        } else {
+                            notice = "Сервер вернул неверную ссылку OpenFlux"
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        notice = e.message ?: "Не удалось привязать документ"
+                    } finally {
+                        binding = false
+                    }
+                }
+            },
+        ) {
+            Text("Создайте документ и включите редактирование по ссылке.", color = AppTheme.colors.text)
+            AppButton("Создать Яндекс Документ", { platform.openUrl("https://docs.yandex.ru/") })
+            AppTextField(value = document, onValueChange = { document = it },
+                placeholder = "https://docs.yandex.ru/edit/d/…", error = notice)
+        }
+        return
+    }
     LaunchedEffect(Unit) {
         val opened = model.importText
         model.importText = null
@@ -69,6 +110,7 @@ fun ImportDialog(model: ProfilesScreenModel) {
     // The core reads the link; typing settles first.
     val preview by produceState<ImportPreview>(ImportPreview.Empty, text, source) {
         value = ImportPreview.Empty
+        if (managed) return@produceState
         if (source == ProfileSource.Link) delay(200)
         value = model.preview(text, source)
     }
@@ -77,8 +119,12 @@ fun ImportDialog(model: ProfilesScreenModel) {
         title = "Импорт профиля",
         onDismiss = { model.importOpen = false },
         primary = "Добавить профиль",
-        primaryEnabled = ready != null,
+        primaryEnabled = ready != null || managed,
         onPrimary = {
+            if (managed) {
+                notice = null
+                setupOpen = true
+            }
             ready?.let {
                 val profile = model.import(it)
                 toaster.show("Профиль «${profile.name}» добавлен", Tone.Success)

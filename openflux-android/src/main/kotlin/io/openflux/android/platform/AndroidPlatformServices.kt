@@ -39,6 +39,50 @@ class AndroidPlatformServices(
     private val random = SecureRandom()
     private val clipboard get() = context.getSystemService(ClipboardManager::class.java)
 
+    override suspend fun bindOpenFluxDocument(invitation: String, document: String): String =
+        withContext(Dispatchers.IO) {
+            val payload = invitation.removePrefix("openflux://setup/")
+            require(payload.length in 1..4096) { "Неверная ссылка настройки" }
+            val raw = android.util.Base64.decode(payload, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
+            val invite = org.json.JSONObject(String(raw, Charsets.UTF_8))
+            val origin = java.net.URI(invite.getString("origin"))
+            val id = invite.getString("id")
+            val token = invite.getString("token")
+            require(origin.scheme == "https" && origin.host != null && origin.userInfo == null &&
+                origin.query == null && origin.fragment == null && origin.path in listOf("", "/") &&
+                id.matches(Regex("[A-Z][0-9]{1,15}")) && token.matches(Regex("[a-f0-9]{64}"))) {
+                "Неверная ссылка настройки"
+            }
+            val connection = URL(origin.toString().trimEnd('/') + "/api/setup/document").openConnection() as HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 8_000
+                connection.readTimeout = 8_000
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                connection.setRequestProperty("Content-Type", "application/json")
+                val body = org.json.JSONObject().put("id", id).put("document", document).toString()
+                connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(body) }
+                val status = connection.responseCode
+                val response = if (status in 200..299) connection.inputStream else connection.errorStream
+                val bytes = ByteArray(32 * 1024)
+                var size = 0
+                response?.use {
+                    while (size < bytes.size) {
+                        val count = it.read(bytes, size, bytes.size - size)
+                        if (count < 0) break
+                        size += count
+                    }
+                }
+                val result = runCatching { org.json.JSONObject(String(bytes, 0, size, Charsets.UTF_8)) }.getOrNull()
+                if (status !in 200..299) error(result?.optString("error").orEmpty().ifBlank { "Сервер ответил HTTP $status" })
+                result?.optString("url")?.takeIf { it.startsWith("openflux://v1/") } ?: error("Сервер вернул неверный ответ")
+            } finally {
+                connection.disconnect()
+            }
+        }
+
     override val kind = PlatformKind.Android
     override val appVersion: String = BuildConfig.VERSION_NAME
     override val coreVersion: String = BuildConfig.CORE_VERSION
