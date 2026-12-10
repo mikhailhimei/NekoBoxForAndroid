@@ -96,6 +96,8 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("invalid OpenFlux link")
 	}
+	mobile.SetDebugLevel(0)
+	mobile.SetLowMemory(true)
 	if errorMessage := startProxy(profile, config); errorMessage != "" {
 		return fmt.Errorf("OpenFlux transport failed to start")
 	}
