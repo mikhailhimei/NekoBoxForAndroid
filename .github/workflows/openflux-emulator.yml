@@ -27,23 +27,27 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Prepare launch checks
+        run: |
+          cat > "$RUNNER_TEMP/openflux-check.sh" <<'SCRIPT'
+          set -eu
+          apk=$(find apks -name '*x86_64*.apk' -print -quit)
+          test -n "$apk"
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -print | sort -V | tail -1)
+          pkg=$("$aapt" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          adb install "$apk"
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.VIEW -d openflux://v1/test -n "$pkg/io.nekohasekai.sagernet.ui.MainActivity"
+          sleep 8
+          adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' || true
+          adb logcat -d -b crash
+          adb logcat -d -s AndroidRuntime OpenFluxStartup | tail -100
+          adb shell pidof "$pkg:openflux"
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep 'io.openflux.android.MainActivity'
+          SCRIPT
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           disable-animations: true
-          script: |
-            set -eu
-            apk=$(find apks -name '*x86_64*.apk' -print -quit)
-            test -n "$apk"
-            aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -print | sort -V | tail -1)
-            pkg=$("$aapt" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
-            adb install "$apk"
-            adb logcat -c
-            adb shell am start -W -a android.intent.action.VIEW -d openflux://v1/test -n "$pkg/io.nekohasekai.sagernet.ui.MainActivity"
-            sleep 8
-            adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' || true
-            adb logcat -d -b crash
-            adb logcat -d -s AndroidRuntime OpenFluxStartup | tail -100
-            adb shell pidof "$pkg:openflux"
-            adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep 'io.openflux.android.MainActivity'
+          script: bash "$RUNNER_TEMP/openflux-check.sh"
