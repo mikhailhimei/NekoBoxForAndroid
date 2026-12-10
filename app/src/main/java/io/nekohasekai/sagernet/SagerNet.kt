@@ -44,15 +44,20 @@ class SagerNet : Application(),
         application = this
     }
 
-    private val nativeInterface = NativeInterface()
+    private val nativeInterface by lazy { NativeInterface() }
 
     val externalAssets: File by lazy { getExternalFilesDir(null) ?: filesDir }
     val process: String = JavaUtil.getProcessName()
     private val isMainProcess = process == BuildConfig.APPLICATION_ID
     val isBgProcess = process.endsWith(":bg")
+    private val isOpenFluxProcess = process.endsWith(":openflux")
 
     override fun onCreate() {
         super.onCreate()
+        if (isOpenFluxProcess) {
+            JavaUtil.handleWebviewDir(this)
+            return
+        }
 
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
@@ -105,7 +110,7 @@ class SagerNet : Application(),
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        updateNotificationChannels()
+        if (!isOpenFluxProcess) updateNotificationChannels()
     }
 
     override fun getWorkManagerConfiguration(): WorkConfiguration {
@@ -117,7 +122,7 @@ class SagerNet : Application(),
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
 
-        Libcore.forceGc()
+        if (!isOpenFluxProcess) Libcore.forceGc()
     }
 
     @SuppressLint("InlinedApi")
