@@ -357,6 +357,7 @@ class MainActivity : ThemedActivity(),
                 displayFragment(ConfigurationFragment())
             }
 
+            R.id.nav_openflux -> displayFragment(OpenFluxFragment())
             R.id.nav_group -> displayFragment(GroupFragment())
             R.id.nav_route -> displayFragment(RouteFragment())
             R.id.nav_settings -> displayFragment(SettingsFragment())
@@ -418,6 +419,21 @@ class MainActivity : ThemedActivity(),
     override fun onBinderDied() {
         connection.disconnect(this)
         connection.connect(this, this)
+    }
+
+    internal fun connectOpenFlux(profileId: Long) {
+        when (DataStore.serviceState) {
+            BaseService.State.Connected -> {
+                if (DataStore.selectedProxy == profileId) return
+                DataStore.selectedProxy = profileId
+                SagerNet.reloadService()
+            }
+            BaseService.State.Idle, BaseService.State.Stopped -> {
+                DataStore.selectedProxy = profileId
+                connect.launch(null)
+            }
+            else -> Unit
+        }
     }
 
     private val connect = registerForActivityResult(VpnRequestActivity.StartService()) {

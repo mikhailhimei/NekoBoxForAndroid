@@ -110,6 +110,7 @@ fun buildConfig(
     }
 
     fun ProxyEntity.resolveChain(): MutableList<ProxyEntity> {
+        if (socksBean?.isOpenFlux == true) return mutableListOf(this)
         val thisGroup = SagerDatabase.groupDao.getById(groupId)
         val frontProxy = thisGroup?.frontProxy?.let { SagerDatabase.proxyDao.getById(it) }
         val landingProxy = thisGroup?.landingProxy?.let { SagerDatabase.proxyDao.getById(it) }
@@ -127,8 +128,8 @@ fun buildConfig(
     val extraProxies =
         if (forTest) mapOf() else SagerDatabase.proxyDao.getEntities(extraRules.mapNotNull { rule ->
             rule.outbound.takeIf { it > 0 && it != proxy.id }
-        }.toHashSet().toList()).associateBy { it.id }
-    val buildSelector = !forTest && group?.isSelector == true && !forExport
+        }.toHashSet().toList()).filterNot { it.socksBean?.isOpenFlux == true }.associateBy { it.id }
+    val buildSelector = !forTest && group?.isSelector == true && !forExport && proxy.socksBean?.isOpenFlux != true
     val userDNSRuleList = mutableListOf<DNSRule_DefaultOptions>()
     val domainListDNSDirectForce = mutableListOf<String>()
     val bypassDNSBeans = hashSetOf<AbstractBean>()
@@ -249,6 +250,9 @@ fun buildConfig(
             chainId: Long, entity: ProxyEntity
         ): String {
             val profileList = entity.resolveChain()
+            require(profileList.size == 1 || profileList.none { it.socksBean?.isOpenFlux == true }) {
+                "OpenFlux must be connected as a standalone profile."
+            }
             val chainTrafficSet = HashSet<ProxyEntity>().apply {
                 plusAssign(profileList)
                 add(entity)
@@ -331,6 +335,10 @@ fun buildConfig(
                         type = "socks"
                         server = LOCALHOST
                         server_port = localPort
+                        if (bean is SOCKSBean && bean.isOpenFlux) {
+                            username = bean.username
+                            password = bean.password
+                        }
                     }
                 } else {
                     // internal outbound
@@ -462,7 +470,7 @@ fun buildConfig(
         // build outbounds
         if (buildSelector) {
             val list = group.id.let { SagerDatabase.proxyDao.getByGroup(it) }
-            list.forEach {
+            list.filterNot { it.socksBean?.isOpenFlux == true }.forEach {
                 tagMap[it.id] = buildChain(it.id, if (it.id == proxy.id) proxy else it)
             }
             outbounds.add(0, Outbound_SelectorOptions().apply {

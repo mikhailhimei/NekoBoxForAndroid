@@ -586,4 +586,10 @@
     <string name="refresh_server_ip_updated">Profile key updated</string>
     <string name="app_update_available">Update available</string>
     <string name="app_update_version_message">NekoBox %1$s is available to download.</string>
+    <string name="openflux_name">OpenFlux</string>
+    <string name="openflux_import">Import OpenFlux link</string>
+    <string name="openflux_connect_profile">Connect to %1$s</string>
+    <string name="openflux_invalid_link">Invalid OpenFlux link.</string>
+    <string name="openflux_unavailable">OpenFlux is unavailable in this build for your device.</string>
+    <string name="openflux_start_failed">OpenFlux did not start. Check the connection log.</string>
 </resources>

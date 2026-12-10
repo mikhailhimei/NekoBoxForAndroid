@@ -498,4 +498,10 @@
     <string name="refresh_server_ip_updated">Ключ профиля обновлён</string>
     <string name="app_update_available">Доступно обновление</string>
     <string name="app_update_version_message">NekoBox %1$s доступен для скачивания.</string>
+    <string name="openflux_name">OpenFlux</string>
+    <string name="openflux_import">Импортировать ссылку OpenFlux</string>
+    <string name="openflux_connect_profile">Подключить %1$s</string>
+    <string name="openflux_invalid_link">Некорректная ссылка OpenFlux.</string>
+    <string name="openflux_unavailable">OpenFlux недоступен в этой сборке для вашего устройства.</string>
+    <string name="openflux_start_failed">OpenFlux не запустился. Проверьте журнал подключения.</string>
 </resources>

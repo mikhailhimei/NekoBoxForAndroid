@@ -135,7 +135,10 @@ class VpnService : BaseVpnService(),
             it[0].hysteriaBean?.protocol == HysteriaBean.PROTOCOL_FAKETCP
         }
 
-        if (proxyApps || needBypassRootUid) {
+        val openFlux = data.proxy?.profile?.socksBean?.isOpenFlux == true
+        if (openFlux && !proxyApps) {
+            builder.addDisallowedApplication(packageName)
+        } else if (proxyApps || needBypassRootUid) {
             val individual = mutableSetOf<String>()
             val allApps by lazy {
                 packageManager.getInstalledPackages(PackageManager.GET_PERMISSIONS).filter {
@@ -165,9 +168,8 @@ class VpnService : BaseVpnService(),
             val added = mutableListOf<String>()
 
             individual.apply {
-                // Allow Matsuri itself using VPN.
                 remove(packageName)
-                if (!bypass) add(packageName)
+                if (bypass == openFlux) add(packageName)
             }.forEach {
                 try {
                     if (bypass) {

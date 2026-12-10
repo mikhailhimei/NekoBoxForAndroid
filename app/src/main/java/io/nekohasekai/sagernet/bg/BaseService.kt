@@ -347,6 +347,7 @@ class BaseService {
                 }
             }
             startProcesses()
+            proxy.awaitOpenFlux()
             if (canRecover) {
                 try {
                     withContext(Dispatchers.IO) {

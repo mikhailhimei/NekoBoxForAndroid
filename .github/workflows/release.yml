@@ -28,6 +28,7 @@ jobs:
         with:
           path: |
             app/libs/libcore.aar
+            app/libs/openflux.aar
           key: ${{ hashFiles('.github/workflows/*', 'golang_status', 'libcore_status') }}
       - name: Install Golang
         if: steps.cache.outputs.cache-hit != 'true'
@@ -54,6 +55,7 @@ jobs:
         with:
           path: |
             app/libs/libcore.aar
+            app/libs/openflux.aar
           key: ${{ hashFiles('.github/workflows/*', 'golang_status', 'libcore_status') }}
       - name: Gradle cache
         uses: actions/cache@v4
@@ -115,6 +117,7 @@ jobs:
         with:
           path: |
             app/libs/libcore.aar
+            app/libs/openflux.aar
           key: ${{ hashFiles('.github/workflows/*', 'golang_status', 'libcore_status') }}
       - name: Gradle cache
         uses: actions/cache@v4

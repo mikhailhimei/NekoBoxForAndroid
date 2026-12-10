@@ -1,12 +1,15 @@
 package io.nekohasekai.sagernet.bg.proto
 
 import android.os.SystemClock
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.AbstractInstance
 import io.nekohasekai.sagernet.bg.GuardedProcessPool
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.fmt.ConfigBuildResult
+import io.nekohasekai.sagernet.fmt.openflux.OpenFlux
+import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
 import io.nekohasekai.sagernet.fmt.buildConfig
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.hysteria.buildHysteria1Config
@@ -23,6 +26,10 @@ import libcore.BoxInstance
 import libcore.Libcore
 import moe.matsuri.nb4a.net.LocalResolverImpl
 import java.io.File
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.Socket
 
 abstract class BoxInstance(
     val profile: ProxyEntity
@@ -103,6 +110,15 @@ abstract class BoxInstance(
                 when {
                     externalInstances.containsKey(port) -> {
                         externalInstances[port]!!.launch()
+                    }
+
+                    bean is SOCKSBean && bean.isOpenFlux -> {
+                        val executable = OpenFlux.executable()
+                        check(executable.canExecute()) { app.getString(R.string.openflux_unavailable) }
+                        val configFile = File.createTempFile("openflux-", ".json", cacheDir)
+                        cacheFiles.add(configFile)
+                        configFile.writeText(OpenFlux.configuration(bean, port))
+                        processes.start(listOf(executable.absolutePath, configFile.absolutePath))
                     }
 
                     bean is TrojanGoBean -> {
@@ -200,6 +216,26 @@ abstract class BoxInstance(
         }
 
         box.start()
+    }
+
+    suspend fun awaitOpenFlux() {
+        if (profile.socksBean?.isOpenFlux != true) return
+        val port = config.externalIndex.asSequence()
+            .flatMap { it.chain.entries.asSequence() }
+            .first { it.value.id == profile.id }.key
+        withContext(Dispatchers.IO) {
+            repeat(40) {
+                val ready = try {
+                    Socket(Proxy.NO_PROXY).use { it.connect(InetSocketAddress("127.0.0.1", port), 100) }
+                    true
+                } catch (_: IOException) {
+                    false
+                }
+                if (ready) return@withContext
+                delay(150)
+            }
+            error(app.getString(R.string.openflux_start_failed))
+        }
     }
 
     @Suppress("EXPERIMENTAL_API_USAGE")

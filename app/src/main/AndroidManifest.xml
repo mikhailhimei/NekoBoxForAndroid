@@ -129,6 +129,7 @@
                 <data android:scheme="socksa" />
                 <data android:scheme="sock5" />
                 <data android:scheme="vmess" />
+                <data android:scheme="openflux" />
                 <data android:scheme="trojan" />
                 <data android:scheme="trojan-go" />
                 <data android:scheme="naive+https" />

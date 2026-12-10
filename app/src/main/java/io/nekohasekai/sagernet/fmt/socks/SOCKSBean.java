@@ -15,6 +15,16 @@ public class SOCKSBean extends AbstractBean {
     public Integer protocol;
 
     public Boolean sUoT;
+    public String openFluxLink;
+
+    public boolean isOpenFlux() {
+        return openFluxLink != null && !openFluxLink.isEmpty();
+    }
+
+    @Override
+    public boolean canMapping() {
+        return !isOpenFlux();
+    }
 
     public int protocolVersion() {
         switch (protocol) {
@@ -27,6 +37,7 @@ public class SOCKSBean extends AbstractBean {
     }
 
     public String protocolName() {
+        if (isOpenFlux()) return "OpenFlux";
         switch (protocol) {
             case 0:
                 return "SOCKS4";
@@ -73,12 +84,13 @@ public class SOCKSBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(2);
+        output.writeInt(isOpenFlux() ? 3 : 2);
         super.serialize(output);
         output.writeInt(protocol);
         output.writeString(username);
         output.writeString(password);
         output.writeBoolean(sUoT);
+        if (isOpenFlux()) output.writeString(openFluxLink);
     }
 
     @Override
@@ -93,6 +105,7 @@ public class SOCKSBean extends AbstractBean {
         if (version >= 2) {
             sUoT = input.readBoolean();
         }
+        openFluxLink = version >= 3 ? input.readString() : null;
     }
 
     @NotNull

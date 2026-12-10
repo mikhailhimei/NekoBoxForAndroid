@@ -247,7 +247,7 @@ data class ProxyEntity(
 
     fun toStdLink(compact: Boolean = false): String = with(requireBean()) {
         when (this) {
-            is SOCKSBean -> toUri()
+            is SOCKSBean -> if (isOpenFlux) openFluxLink else toUri()
             is HttpBean -> toUri()
             is ShadowsocksBean -> toUri()
             is VMessBean -> toUriVMessVLESSTrojan(false)
@@ -305,6 +305,7 @@ data class ProxyEntity(
 
     fun needExternal(): Boolean {
         return when (type) {
+            TYPE_SOCKS -> socksBean?.isOpenFlux == true
             TYPE_TROJAN_GO -> true
             TYPE_MIERU -> true
             TYPE_NAIVE -> true
