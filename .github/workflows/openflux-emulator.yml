@@ -1,5 +1,7 @@
 name: OpenFlux launch smoke test
 on:
+  push:
+    branches: [ci/openflux-startup-check]
   workflow_dispatch:
     inputs:
       apk_run:
@@ -17,7 +19,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: APKs
-          run-id: ${{ inputs.apk_run }}
+          run-id: ${{ inputs.apk_run || '48596005408' }}
           github-token: ${{ github.token }}
           path: apks
       - name: Enable emulator acceleration
