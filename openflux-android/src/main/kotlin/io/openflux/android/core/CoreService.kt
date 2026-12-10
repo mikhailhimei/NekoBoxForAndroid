@@ -66,8 +66,8 @@ class CoreService : VpnService() {
             .addAddress("10.10.10.2", 24)
             .addRoute("0.0.0.0", 0)
             .addDnsServer(dns)
-            .addDisallowedApplication(packageName)
             .setConfigureIntent(openAppIntent(this))
+        builder.applyNekoAppRouting(this)
         if (Build.VERSION.SDK_INT >= 29) builder.setBlocking(true)
         return builder.establish()
     }

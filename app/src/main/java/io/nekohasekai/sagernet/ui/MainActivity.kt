@@ -461,9 +461,14 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    private fun saveOpenFluxAppRouting() {
+        io.openflux.android.core.saveNekoAppRouting(this, DataStore.proxyApps, DataStore.bypass, DataStore.individual)
+    }
+
     private fun openEmbeddedOpenFlux(link: Uri? = null) {
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
+                saveOpenFluxAppRouting()
                 val directory = File(noBackupFilesDir, "openflux-import").apply { mkdirs() }
                 if (!File(directory, "done").exists()) {
                     val links = JSONObject()
@@ -536,6 +541,9 @@ class MainActivity : ThemedActivity(),
         when (key) {
             Key.SERVICE_MODE -> onBinderDied()
             Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL -> {
+                if (Build.VERSION.SDK_INT >= 26) lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching { saveOpenFluxAppRouting() }
+                }
                 if (DataStore.serviceState.canStop) {
                     snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {
                         SagerNet.reloadService()
