@@ -17,6 +17,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import io.openflux.desktop.model.Profile
+import io.openflux.desktop.model.ProfileSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.io.File
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import io.openflux.android.web.WebBrowserViews
@@ -43,6 +50,7 @@ class MainActivity : ComponentActivity() {
         val container = app.container
         if (savedInstanceState == null) {
             handleLink(intent)
+            importLegacyProfiles()
             // "Подключаться при запуске", once per launch of the app, not per screen rotation.
             if (container.settings.settings.value.autoConnect && container.connection.state.value == ConnectionState.Idle) {
                 HomeTab.connectSelected(container)
@@ -84,6 +92,26 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         app.bridge.detach(this)
         super.onDestroy()
+    }
+
+    private fun importLegacyProfiles() {
+        val directory = File(noBackupFilesDir, "openflux-import")
+        val pending = File(directory, "profiles.json")
+        val marker = File(directory, "done")
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (marker.exists() || !pending.exists()) return@launch
+            val links = runCatching { JSONObject(pending.readText()) }.getOrNull() ?: return@launch
+            val container = app.container
+            val known = container.profiles.profiles.value.mapTo(mutableSetOf()) { it.id }
+            for (id in links.keys()) {
+                val profileId = "nekobox-$id"
+                if (profileId in known) continue
+                val config = runCatching { container.shareCodec.decode(links.getString(id)) }.getOrNull() ?: continue
+                container.profiles.upsert(Profile.fromShare(config, profileId, System.currentTimeMillis(), ProfileSource.Link))
+            }
+            marker.createNewFile()
+            pending.delete()
+        }
     }
 
     /** An openflux:// link from the system camera or a chat goes to the import dialog. */

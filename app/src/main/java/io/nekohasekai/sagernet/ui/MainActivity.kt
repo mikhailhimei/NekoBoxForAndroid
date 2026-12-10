@@ -34,6 +34,7 @@ import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupManager
 import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SubscriptionBean
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
@@ -51,8 +52,12 @@ import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.parseProxies
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
 import moe.matsuri.nb4a.utils.Util
 
 class MainActivity : ThemedActivity(),
@@ -95,9 +100,7 @@ class MainActivity : ThemedActivity(),
         }
 
         binding.fab.setOnClickListener {
-            if (DataStore.serviceState.canStop) SagerNet.stopService() else connect.launch(
-                null
-            )
+            if (DataStore.serviceState.canStop) SagerNet.stopService() else startConfigurationService()
         }
         binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
 
@@ -434,13 +437,54 @@ class MainActivity : ThemedActivity(),
         connection.connect(this, this)
     }
 
-    private fun openEmbeddedOpenFlux(link: Uri? = null) {
-        startActivity(Intent(this, io.openflux.android.MainActivity::class.java).apply {
-            if (link != null) {
-                action = Intent.ACTION_VIEW
-                data = link
+    private fun startConfigurationService() {
+        lifecycleScope.launch {
+            if (Build.VERSION.SDK_INT >= 26) {
+                val selected = withContext(Dispatchers.IO) {
+                    val current = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)
+                    if (current?.socksBean?.isOpenFlux == true) {
+                        SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
+                            .firstOrNull { it.socksBean?.isOpenFlux != true }
+                    } else current
+                }
+                if (selected == null) {
+                    snackbar(R.string.no_proxies_found).show()
+                    return@launch
+                }
+                DataStore.selectedProxy = selected.id
             }
-        })
+            connect.launch(null)
+        }
+    }
+
+    private fun openEmbeddedOpenFlux(link: Uri? = null) {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                val directory = File(noBackupFilesDir, "openflux-import").apply { mkdirs() }
+                if (!File(directory, "done").exists()) {
+                    val links = JSONObject()
+                    for (profile in SagerDatabase.proxyDao.getAll()) {
+                        val bean = profile.socksBean?.takeIf { it.isOpenFlux } ?: continue
+                        links.put(profile.id.toString(), bean.openFluxLink)
+                    }
+                    val temporary = File.createTempFile("profiles-", ".tmp", directory)
+                    try {
+                        temporary.writeText(links.toString())
+                        if (!temporary.renameTo(File(directory, "profiles.json"))) {
+                            error("Could not prepare OpenFlux profile migration")
+                        }
+                    } finally {
+                        temporary.delete()
+                    }
+                }
+            }
+            startActivity(Intent(this@MainActivity, io.openflux.android.MainActivity::class.java).apply {
+                if (link != null) {
+                    action = Intent.ACTION_VIEW
+                    data = link
+                }
+            })
+        }
     }
 
     internal fun connectOpenFlux(profileId: Long) {

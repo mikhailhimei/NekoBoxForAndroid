@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.OpenableColumns
@@ -1386,7 +1387,8 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             override suspend fun onAdd(profile: ProxyEntity) {
-                if (profile.groupId != proxyGroup.id) return
+                if (profile.groupId != proxyGroup.id ||
+                    (Build.VERSION.SDK_INT >= 26 && profile.socksBean?.isOpenFlux == true)) return
 
                 configurationListView.post {
                     if (::undoManager.isInitialized) {
@@ -1471,6 +1473,9 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             fun reloadProfiles() {
                 var newProfiles = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
+                if (Build.VERSION.SDK_INT >= 26) {
+                    newProfiles = newProfiles.filterNot { it.socksBean?.isOpenFlux == true }
+                }
                 when (proxyGroup.order) {
                     GroupOrder.BY_NAME -> {
                         newProfiles = newProfiles.sortedBy { it.displayName() }
