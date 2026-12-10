@@ -98,7 +98,7 @@ fun ImportDialog(model: ProfilesScreenModel) {
         ) {
             if (needsOrigin) {
                 AppTextField(value = serverAddress, onValueChange = { serverAddress = it },
-                    placeholder = "HTTPS-адрес админки")
+                    placeholder = "Адрес админки")
             }
             Text("Создайте документ и включите редактирование по ссылке.", color = AppTheme.colors.text)
             AppButton("Создать Яндекс Документ", { platform.openUrl("https://docs.yandex.ru/") })

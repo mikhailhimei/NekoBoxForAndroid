@@ -31,6 +31,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 class AndroidPlatformServices(
     private val context: Context,
@@ -54,14 +57,23 @@ class AndroidPlatformServices(
             val invite = decodeSetupInvitation(invitation)
             val server = invite.optString("origin").ifBlank { serverAddress.trim() }
             val origin = runCatching { java.net.URI(server) }.getOrNull()
-            require(origin != null && origin.scheme == "https" && origin.host != null && origin.userInfo == null &&
+            require(origin != null && origin.scheme in listOf("http", "https") && origin.host != null && origin.userInfo == null &&
                 origin.query == null && origin.fragment == null && origin.path in listOf("", "/")) {
-                "Укажите HTTPS-адрес админки, например https://vpn.example.com"
+                "Укажите адрес админки, например http://vpn.example.com:3000"
             }
             val id = invite.getString("id")
             val token = invite.getString("token")
             require(id.matches(Regex("[A-Z][0-9]{1,15}")) && token.matches(Regex("[a-f0-9]{64}"))) {
                 "Неверная ссылка настройки"
+            }
+            require(document.length <= 2048) { "Ссылка на документ слишком длинная" }
+            val encrypted = origin.scheme == "http"
+            val key = if (encrypted) SecretKeySpec(token.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), "AES") else null
+            val sealed = key?.let {
+                val nonce = ByteArray(12).also(random::nextBytes)
+                val cipher = setupCipher(Cipher.ENCRYPT_MODE, it, nonce, "setup-request:$id")
+                android.util.Base64.encodeToString(nonce + cipher.doFinal(document.toByteArray()),
+                    android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
             }
             val connection = URL(origin.toString().trimEnd('/') + "/api/setup/document").openConnection() as HttpURLConnection
             try {
@@ -70,9 +82,11 @@ class AndroidPlatformServices(
                 connection.readTimeout = 8_000
                 connection.requestMethod = "POST"
                 connection.doOutput = true
-                connection.setRequestProperty("Authorization", "Bearer $token")
+                if (!encrypted) connection.setRequestProperty("Authorization", "Bearer $token")
                 connection.setRequestProperty("Content-Type", "application/json")
-                val body = org.json.JSONObject().put("id", id).put("document", document).toString()
+                val body = org.json.JSONObject().put("id", id).apply {
+                    if (sealed != null) put("sealed", sealed) else put("document", document)
+                }.toString()
                 connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(body) }
                 val status = connection.responseCode
                 val response = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -87,10 +101,23 @@ class AndroidPlatformServices(
                 }
                 val result = runCatching { org.json.JSONObject(String(bytes, 0, size, Charsets.UTF_8)) }.getOrNull()
                 if (status !in 200..299) error(result?.optString("error").orEmpty().ifBlank { "Сервер ответил HTTP $status" })
-                result?.optString("url")?.takeIf { it.startsWith("openflux://v1/") } ?: error("Сервер вернул неверный ответ")
+                val link = if (sealed != null && key != null) {
+                    val reply = result?.optString("sealed").orEmpty()
+                    val raw = android.util.Base64.decode(reply, android.util.Base64.URL_SAFE)
+                    require(raw.size >= 28) { "Сервер вернул неверный ответ" }
+                    val cipher = setupCipher(Cipher.DECRYPT_MODE, key, raw.copyOf(12), "setup-response:$id:$sealed")
+                    String(cipher.doFinal(raw, 12, raw.size - 12), Charsets.UTF_8)
+                } else result?.optString("url").orEmpty()
+                link.takeIf { it.startsWith("openflux://v1/") } ?: error("Сервер вернул неверный ответ")
             } finally {
                 connection.disconnect()
             }
+        }
+
+    private fun setupCipher(mode: Int, key: SecretKeySpec, nonce: ByteArray, context: String): Cipher =
+        Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(mode, key, GCMParameterSpec(128, nonce))
+            updateAAD(context.toByteArray())
         }
 
     override val kind = PlatformKind.Android
