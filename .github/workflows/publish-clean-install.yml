@@ -1,7 +1,7 @@
 name: Publish clean-install APKs
 on:
   push:
-    branches: [ci/nekobox-148-openflux-window]
+    branches: [ci/nekobox-148-no-preview-notice]
 permissions:
   contents: write
 jobs:
@@ -12,7 +12,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.4.8-openflux.neko.2 signed-apks/*.apk \
-            --target 48533a874d563e8c19739297d9e80e804346f16c \
-            --title 'NekoBox Android 1.4.8 — отдельный экран OpenFlux' \
+          gh release create v1.4.8-openflux.neko.3 signed-apks/*.apk \
+            --target 10219248420ec3bb8d4e57a854fa87cffd877836 \
+            --title 'NekoBox Android 1.4.8 — OpenFlux без предупреждения о тестовой версии' \
             --notes-file signed-apks/release-notes.txt --prerelease --latest=false
