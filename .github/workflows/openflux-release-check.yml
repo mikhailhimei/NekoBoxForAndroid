@@ -1,0 +1,37 @@
+name: Verify OpenFlux update signature
+on:
+  push:
+    branches: [ci/openflux-final-release]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: APKs
+          run-id: 48665488221
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Compare published and candidate APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          gh release download v1.4.7-check-user.15 -p '*arm64-v8a*.apk' -D previous
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -print | sort -V | tail -1)
+          old=$(find previous -name '*.apk' -print -quit)
+          new=$(find candidate -name '*arm64-v8a*.apk' -print -quit)
+          for apk in "$old" "$new"; do
+            "${tools%/*}/aapt" dump badging "$apk" | sed -n '1p'
+            "$tools" verify --print-certs "$apk" | grep 'certificate SHA-256 digest'
+          done
+          old_cert=$("$tools" verify --print-certs "$old" | grep 'certificate SHA-256 digest')
+          new_cert=$("$tools" verify --print-certs "$new" | grep 'certificate SHA-256 digest')
+          if [ "$old_cert" != "$new_cert" ]; then
+            echo 'Signing certificate does not match the published APK.'
+            exit 1
+          fi
